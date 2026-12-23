@@ -182,11 +182,12 @@ public Address Home { get; set; }
 2.x ignored a converter that gets its interface from a base class. Remove it to save items as before.
 
 ```csharp
-public class MoneyConverter : NumberConverter<Money> { /* ... */ } // NumberConverter implements IReferenceTypeConverter<T>
+// NumberConverter<T> implements IReferenceTypeConverter<T>
+public class MoneyConverter : NumberConverter<Money> { /* ... */ }
 
 public class MyConverters : AttributeValueConverters
 {
-    // Before: 2.x saves { "M": { "Amount": { "N": "5" } } }, 3.0.0 saves { "N": "5" }
+    // Before: 2.x saves an object with all members, 3.0.0 saves a number
     public MoneyConverter MoneyConverter { get; } = new();
 
     // After: remove it
