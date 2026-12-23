@@ -31,6 +31,6 @@ These throw:
 |---|---|
 | `PartitionKey(1)` | The key is a `string` |
 | `Keys("1", "x")` | The table has no range key |
-| `IndexKeyMarshaller("Unknown")` | No index has that name |
+| `IndexKeyMarshaller("Unknown").PartitionKey("c1")` | No index has that name |
 
 [Complete sample](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples/KeyConversion)
