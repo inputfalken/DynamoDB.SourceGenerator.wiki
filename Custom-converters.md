@@ -2,9 +2,7 @@ A converter supports another type, or changes how a type is saved.
 
 ```mermaid
 flowchart LR
-    a["Uri"] -->|Write| b["UriConverter"] --> c["{ 'S': 'https://example.com/' }"]
-    c -->|Read| b
-    b --> a
+    a["Uri"] <-->|"UriConverter"| b["S (string)"]
 ```
 
 ## Support another type

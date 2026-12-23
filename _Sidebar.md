@@ -10,4 +10,5 @@
 - [Custom converters](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters)
 
 **Upgrade**
+- [Move from DynamoDBContext](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Move-from-DynamoDBContext)
 - [Migrate to 3.0.0](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Migrate-to-3.0.0)

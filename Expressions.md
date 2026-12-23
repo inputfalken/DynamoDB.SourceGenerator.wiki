@@ -80,4 +80,5 @@ var orders = response.Items.Select(Order.OrderMarshaller.Unmarshall);
 | `REMOVE {db.Note}` | Removes the attribute |
 | `attribute_not_exists({db.Note})` | Checks that the attribute is missing |
 
-When no expression uses a value, leave out `ExpressionAttributeValues`, because DynamoDB rejects an empty one.
+> [!WARNING]
+> When no expression uses a value, leave out `ExpressionAttributeValues`, because DynamoDB rejects an empty one.

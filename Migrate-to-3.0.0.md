@@ -83,7 +83,10 @@ flowchart LR
     end
 ```
 
-Reading `-1`, which 2.x saved for `ulong.MaxValue`, also throws. Correct the saved items, or keep the 2.x behavior with a converter for the enum:
+Reading `-1`, which 2.x saved for `ulong.MaxValue`, also throws. Correct the saved items, or keep the 2.x behavior with a converter for the enum.
+
+<details>
+<summary>Converter that keeps the 2.x behavior</summary>
 
 ```csharp
 public class PermissionsConverter : IValueTypeConverter<Permissions>
@@ -103,6 +106,8 @@ public class MyConverters : AttributeValueConverters
 [DynamoDbMarshallerOptions(Converters = typeof(MyConverters))]
 ```
 
+</details>
+
 ### Sets and `null`
 
 | Code | 2.x | 3.0.0 |
@@ -112,6 +117,9 @@ public class MyConverters : AttributeValueConverters
 
 ## 4. Check saved items
 
+> [!IMPORTANT]
+> 2.x can't read large enum values and renamed attributes from 3.0.0. Update applications that only read before those that save.
+
 | Code | 2.x | 3.0.0 | What to do |
 |---|---|---|---|
 | `[DynamoDBProperty(AttributeName = "x")] string Name` | Saved as `Name` | Saved as `x` | Rename the attribute in the items, or remove the name |
@@ -119,10 +127,3 @@ public class MyConverters : AttributeValueConverters
 | `SET {db.Home} = {arg.Home}` of type `Address` | Saved as `Address` | Saved as `Home` | Move the value in the items |
 | Property hidden by one with `[DynamoDBIgnore]` | Saved | Not saved | Remove `[DynamoDBIgnore]` to keep it |
 | `-1.5` read with language settings such as German | `-15` | `-1.5` | Check numbers that were read and saved again |
-
-2.x can't read large enum values and renamed attributes from 3.0.0, so update in this order:
-
-```mermaid
-flowchart LR
-    a["Applications that only read"] --> b["Applications that save"]
-```

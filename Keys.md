@@ -1,14 +1,21 @@
 Attributes from the AWS SDK describe the keys, and the marshaller creates them.
 
 ```mermaid
-flowchart LR
+flowchart TD
     a["[DynamoDBHashKey]<br>[DynamoDBRangeKey]"] --> p["PrimaryKeyMarshaller"]
-    b["[DynamoDBGlobalSecondaryIndexHashKey]<br>[DynamoDBGlobalSecondaryIndexRangeKey]<br>[DynamoDBLocalSecondaryIndexRangeKey]"] --> i["IndexKeyMarshaller(name)"]
-    p --> k["PartitionKey(pk)<br>RangeKey(rk)<br>Keys(pk, rk)"]
-    i --> k
+    b["[DynamoDBGlobalSecondaryIndexHashKey]<br>[DynamoDBGlobalSecondaryIndexRangeKey]<br>[DynamoDBLocalSecondaryIndexRangeKey]"] --> i["IndexKeyMarshaller"]
 ```
 
-With the `Order` type from [Expressions](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions):
+Both have `PartitionKey(pk)`, `RangeKey(rk)` and `Keys(pk, rk)`:
+
+```csharp
+[DynamoDBMarshaller]
+public partial record Order(
+    [property: DynamoDBHashKey] string Id,
+    [property: DynamoDBGlobalSecondaryIndexHashKey("ByCustomer")] string CustomerId,
+    [property: DynamoDBGlobalSecondaryIndexRangeKey("ByCustomer")] DateTime Created
+);
+```
 
 ```csharp
 var key = Order.OrderMarshaller.PrimaryKeyMarshaller.PartitionKey("1");

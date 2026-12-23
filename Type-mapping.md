@@ -1,15 +1,15 @@
 | .NET type | DynamoDB type |
 |---|---|
-| `string`, `char`, `Guid` | `S` |
-| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan` | `S` (ISO 8601) |
-| Integers up to 64 bits, `decimal`, `double`, `float` | `N` |
+| `string`, `char`, `Guid` | `S` (string) |
+| `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan` | `S` (string, ISO 8601) |
+| Integers up to 64 bits, `decimal`, `double`, `float` | `N` (number) |
 | Enums | `N`, or `S` if you [store names](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Configuration#enums) |
-| `bool` | `BOOL` |
-| `MemoryStream` | `B` |
-| Arrays, including `byte[]`, and `List<T>` with its interfaces | `L` |
-| `HashSet<T>`, `SortedSet<T>`, `ISet<T>`, `IReadOnlySet<T>` | `SS` for `string`, `NS` for numbers |
-| `Dictionary<string, T>` with its interfaces, `ILookup<string, T>` | `M` |
-| Your own types and tuples | `M` |
+| `bool` | `BOOL` (boolean) |
+| `MemoryStream` | `B` (binary) |
+| Arrays, including `byte[]`, and `List<T>` with its interfaces | `L` (list) |
+| `HashSet<T>`, `SortedSet<T>`, `ISet<T>`, `IReadOnlySet<T>` | `SS` (string set) or `NS` (number set) |
+| `Dictionary<string, T>` with its interfaces, `ILookup<string, T>` | `M` (map) |
+| Your own types and tuples | `M` (map) |
 
 Other .NET types, such as `Uri` and `Queue<T>`, and classes that inherit a .NET collection give a build error until you add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters).
 
@@ -21,7 +21,8 @@ Other .NET types, such as `Uri` and `Queue<T>`, and classes that inherit a .NET 
 | `string?`, `int?` | `null` | Left out of the item |
 | `string` without [nullable reference types](https://learn.microsoft.com/dotnet/csharp/nullable-references) | `null` | Left out of the item |
 
-DynamoDB does not allow empty sets or sets with `null`, so saving one throws. Use a nullable set with the value `null` instead.
+> [!WARNING]
+> Saving an empty set, or a set with `null`, throws, because DynamoDB does not allow them. Use a nullable set with the value `null` instead.
 
 ## Your own types
 
@@ -60,15 +61,3 @@ public partial class Account
     public decimal Balance { get; }
 }
 ```
-
-## Moving from `DynamoDBContext`
-
-| Code | `DynamoDBContext` by default | This library |
-|---|---|---|
-| `bool` | `N` | `BOOL` |
-| `byte[]` | `B` | `L` |
-| Lists of strings or numbers | `SS`, `NS` | `L` |
-| `Converter`, `StoreAsEpoch` | Used | Build error |
-| `[DynamoDBVersion]` | Checks the version | Only sets the name |
-
-To read existing items, add [custom converters](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters).

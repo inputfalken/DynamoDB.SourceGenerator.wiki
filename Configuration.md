@@ -2,10 +2,12 @@
 
 Each `[DynamoDBMarshaller]` generates a static property:
 
-```mermaid
-flowchart LR
-    a["[DynamoDBMarshaller]"] --> b["Person.PersonMarshaller"]
-    c["[DynamoDBMarshaller(<br>AccessName = 'WithEmail',<br>ArgumentType = typeof(string))]"] --> d["Person.WithEmail"]
+```csharp
+// Person.PersonMarshaller
+[DynamoDBMarshaller]
+// Person.WithEmail
+[DynamoDBMarshaller(AccessName = "WithEmail", ArgumentType = typeof(string))]
+public partial record Person([property: DynamoDBHashKey] string Id, string Email);
 ```
 
 | Option | Purpose | Default |
