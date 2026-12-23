@@ -10,11 +10,11 @@ A clean build is not enough, because some changes only show in your items:
 | Items with values of another type than the member | Throws instead of reading `null` | [4](#values-that-cant-be-read-throw) |
 
 ```mermaid
-flowchart LR
-    build["1-2. Update<br>and build"] --> items{"3. Saved items<br>affected?"}
-    items -->|No| behavior["4. Check<br>changed behavior"]
+flowchart TD
+    build["1-2. Update and build"] --> items{"3. Saved items affected?"}
+    items -->|No| behavior["4. Check changed behavior"]
     items -->|Yes| fix["Keep the old format<br>or correct the items"] --> behavior
-    behavior --> deploy["5. Deploy,<br>readers first"]
+    behavior --> deploy["5. Deploy, readers first"]
 ```
 
 ## 1. Update the project
