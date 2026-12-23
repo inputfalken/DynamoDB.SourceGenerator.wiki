@@ -1,77 +1,91 @@
-This guide is for projects that move from 2.x to 3.0.0. Most projects only need [.NET 10](#1-update-the-project) and a new build. Items are saved and read as before, except in the cases below.
-
-1. [Update the project](#1-update-the-project)
-2. [Fix build errors](#2-fix-build-errors)
-3. [Check changed behavior](#3-check-changed-behavior)
-4. [Check saved items](#4-check-saved-items) before you deploy
+Most projects only need step 1 and a new build.
 
 ## 1. Update the project
 
-Version 3.0.0 requires .NET 10. Projects on .NET 8 or 9 should keep **both** packages on 2.x until they are upgraded.
+```diff
+- <TargetFramework>net8.0</TargetFramework>
++ <TargetFramework>net10.0</TargetFramework>
 
-```shell
-dotnet add package DynamoDBGenerator --version 3.0.0
-dotnet add package DynamoDBGenerator.SourceGenerator --version 3.0.0
+- <PackageReference Include="DynamoDBGenerator" Version="2.1.6" />
+- <PackageReference Include="DynamoDBGenerator.SourceGenerator" Version="2.1.6" />
++ <PackageReference Include="DynamoDBGenerator" Version="3.0.0" />
++ <PackageReference Include="DynamoDBGenerator.SourceGenerator" Version="3.0.0" />
 ```
 
-If the project references `AWSSDK.DynamoDBv2` directly, update it to 4.1.100.1 or later.
+- On .NET 8 or 9, keep **both** packages on 2.x.
+- If you reference `AWSSDK.DynamoDBv2` directly, use 4.1.100.1 or later.
 
 ## 2. Fix build errors
 
-A type that can't be generated now gives the error `DYNAMODBGEN001`, which names the type and the problem. Before, you could get only a warning, or lose values without knowing.
+**`EnumConversion.Integer` is renamed**
 
-| Error | What to do |
-|---|---|
-| `EnumConversion.Integer` does not exist | Use `EnumConversion.Number` |
-| `Converter`, `StoreAsEpoch` or `StoreAsEpochLong` is not supported | Remove the setting. Version 2.x never used it, so saved items are not affected. Only add a [custom converter][converters] if something else, such as `DynamoDBContext`, saves items in that format |
-| A type is not supported, add a custom converter | See [unsupported types](#unsupported-types) |
-| Only public types that are neither nested nor generic are supported | Move the type with `[DynamoDBMarshaller]` to the top level, make it `public` and remove its type parameters |
-| `arg.Count` does not exist, or `arg.Value` for a nullable value such as `int?` | Use `arg` for the value itself. Pass anything else, such as the count, as a value of its own, for example in a tuple |
+```diff
+- [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Integer)]
++ [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Number)]
+```
 
-### Unsupported types
+**`Converter`, `StoreAsEpoch` and `StoreAsEpochLong` are errors.** 2.x ignored them, so items are saved as before without them.
 
-This affects .NET types such as `object`, `Version` and `JsonElement`, and classes that inherit a .NET collection. Their value was lost when it was saved or read. Choose one:
+```diff
+- [DynamoDBProperty(StoreAsEpoch = true)]
+  public DateTime Created { get; set; }
+```
 
-- **Add a [custom converter][converters]** to save the value. Items saved by 2.x don't have the new format, so make the member nullable or handle the old format in the converter.
-- **Add `[DynamoDBIgnore]`** to leave the member out. A record parameter then needs a default value, such as `[property: DynamoDBIgnore] object? Extra = null`.
+**Types that lost their value are errors**, such as `object`, `Version` and classes that inherit `List<T>`. Ignore the member, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator#custom-converters) that also handles items saved by 2.x.
+
+```diff
++ [DynamoDBIgnore]
+  public object? Extra { get; set; }
+```
+
+**`[DynamoDBMarshaller]` needs a public type** that is neither nested nor generic.
+
+```diff
+- internal partial record Person(string Id);
++ public partial record Person(string Id);
+```
+
+**A list as `ArgumentType` is one value**, so `arg.Count` is gone. The same goes for `arg.Value` of a nullable value.
+
+```diff
+- [DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof(List<string>))]
++ [DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof((List<string> Tags, int Count)))]
+```
 
 ## 3. Check changed behavior
 
-| Change | Who is affected | What to do |
-|---|---|---|
-| A `DateTime` saved as UTC is read as UTC, and stays UTC when it is saved again. Before, it became local time and was saved with an offset such as `+02:00` | Code that expects local time. Keys and conditions with dates that were read from an item, because DynamoDB compares the text | Call `ToLocalTime()` where you need local time. Correct keys that 2.x saved with an offset |
-| Saving an empty set, or a set with `null`, throws a `DynamoDBMarshallingException` | Code that handles the error from DynamoDB, which doesn't allow such sets | Make the set nullable and use `null` instead of an empty set |
-| `null` in an expression is sent as `NULL`. Before, DynamoDB rejected the request | Code that relied on the error | Use `REMOVE` to remove an attribute |
-| Reading an enum number that doesn't fit the type of the enum throws. Before, it became another value | Items with invalid enum numbers, and [large values of `ulong` enums](#large-enum-values) | Correct the items |
-| Numbers and dates no longer depend on the language settings of the machine | Applications that run with settings such as German | See [language settings](#language-settings) |
+### UTC dates stay UTC
 
-## 4. Check saved items
+```mermaid
+flowchart LR
+    subgraph after["3.0.0"]
+        a1["Saved<br>12:00Z"] --> a2["Read<br>12:00 UTC"] --> a3["Saved again<br>12:00Z"]
+    end
+    subgraph before["2.x"]
+        b1["Saved<br>12:00Z"] --> b2["Read<br>14:00 local"] --> b3["Saved again<br>14:00+02:00"]
+    end
+```
 
-You can skip the headings that don't apply to you.
+- Call `ToLocalTime()` where you need local time.
+- Correct keys that were saved with an offset, because DynamoDB compares the text.
 
-> [!IMPORTANT]
-> For large enum values and attribute names, 2.x can't read what 3.0.0 saves. Update every application that reads the items before those that save them.
+### Enum numbers are no longer cut
 
-### Large enum values
+```mermaid
+flowchart LR
+    subgraph after["3.0.0"]
+        a1["long enum<br>5000000000"] -->|save| a2["5000000000"]
+        a3["Saved number 300"] -->|read as byte enum| a4["Throws"]
+    end
+    subgraph before["2.x"]
+        b1["long enum<br>5000000000"] -->|save| b2["705032704"]
+        b3["Saved number 300"] -->|read as byte enum| b4["44"]
+    end
+```
 
-*Affects enums based on `long`, `uint` or `ulong`, stored as numbers, with values that don't fit in an `int`.*
-
-These values were cut to 32 bits. Now the real number is saved.
-
-| Enum based on | Items saved by 2.x |
-|---|---|
-| `uint` | Still read correctly |
-| `long` | Large values were already lost, and are read as another value |
-| `ulong` | Most large values were already lost. Negative numbers, such as `-1` for `ulong.MaxValue`, worked in 2.x but now throw |
-
-Keys and conditions with large values no longer match the old numbers. Correct the saved items, or keep the old numbers with a custom converter:
+Reading `-1`, which 2.x saved for `ulong.MaxValue`, also throws. Correct the saved items, or keep the 2.x behavior with a converter for the enum:
 
 ```csharp
-using System.Globalization;
-using Amazon.DynamoDBv2.Model;
-using DynamoDBGenerator.Converters;
-using DynamoDBGenerator.Options;
-
 public class PermissionsConverter : IValueTypeConverter<Permissions>
 {
     public Permissions? Read(AttributeValue value) =>
@@ -85,36 +99,30 @@ public class MyConverters : AttributeValueConverters
 {
     public PermissionsConverter PermissionsConverter { get; } = new();
 }
+
+[DynamoDbMarshallerOptions(Converters = typeof(MyConverters))]
 ```
 
-Then add `[DynamoDbMarshallerOptions(Converters = typeof(MyConverters))]` to the type with `[DynamoDBMarshaller]`. The converter still cuts large values, so only use it when existing items or keys depend on the old numbers.
+### Sets and `null`
 
-### Attribute names that were ignored
+| Code | 2.x | 3.0.0 |
+|---|---|---|
+| Save an empty set, or a set with `null` | DynamoDB rejects it | Throws. Use a nullable set with the value `null` |
+| `SET {db.Email} = {arg.Email}` with `null` | DynamoDB rejects it | Saves `NULL`. Use `REMOVE` to remove the attribute |
 
-*Affects members with `[DynamoDBProperty(AttributeName = "x")]`, or with a name in another attribute, such as `[DynamoDBVersion("x")]`.*
+## 4. Check saved items
 
-The name was ignored, and the member was saved under its own name. Now the name is used. Rename the attribute in the saved items, or remove the name from the code to keep the old one.
+| Code | 2.x | 3.0.0 | What to do |
+|---|---|---|---|
+| `[DynamoDBProperty(AttributeName = "x")] string Name` | Saved as `Name` | Saved as `x` | Rename the attribute in the items, or remove the name |
+| `[DynamoDBVersion("x")] int? Version` | Saved as `Version` | Saved as `x` | Same as above |
+| `SET {db.Home} = {arg.Home}` of type `Address` | Saved as `Address` | Saved as `Home` | Move the value in the items |
+| Property hidden by one with `[DynamoDBIgnore]` | Saved | Not saved | Remove `[DynamoDBIgnore]` to keep it |
+| `-1.5` read with language settings such as German | `-15` | `-1.5` | Check numbers that were read and saved again |
 
-### Whole nested objects in expressions
+2.x can't read large enum values and renamed attributes from 3.0.0, so update in this order:
 
-*Affects expressions that use a whole object, such as `SET {db.Home} = {arg.Home}` or `REMOVE {db.Home}`, when the attribute has another name than its type.*
-
-The expression used an attribute named after the type, such as `Address` instead of `Home`. Now it uses the right one. Move the value in the saved items. If separate updates set several members of the same type, only the last one was kept.
-
-### Hidden properties
-
-*Affects properties with `[DynamoDBIgnore]` that hide another property with `new`.*
-
-The hidden property is no longer saved.
-
-### Language settings
-
-*Affects applications that ran with settings where a point separates thousands, such as German, Danish, Spanish, Italian or Dutch.*
-
-Decimal numbers were read wrong, for example `-1.5` as `-15`. If the application saved such an item again, the wrong value was saved too. Check items with `decimal`, `double` and `float` values. With settings such as Swedish or French, reading them failed instead.
-
-## Problems?
-
-[Open an issue](https://github.com/inputfalken/DynamoDB.SourceGenerator/issues) with the error and the type it names.
-
-[converters]: https://github.com/inputfalken/DynamoDB.SourceGenerator#custom-converters
+```mermaid
+flowchart LR
+    a["Applications that only read"] --> b["Applications that save"]
+```
