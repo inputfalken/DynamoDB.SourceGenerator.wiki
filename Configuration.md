@@ -43,6 +43,6 @@ public partial record Order([property: DynamoDBHashKey] string Id, OrderStatus S
 | `LowerCaseName` | `"paid"` | Yes |
 | `UpperCaseName` | `"PAID"` | Yes |
 
-Reading a number that doesn't fit the type of the enum throws, except negative numbers that 2.x saved for `uint` enums.
+Reading a number that doesn't fit the type of the enum throws.
 
 [Complete sample](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples/Configuration)

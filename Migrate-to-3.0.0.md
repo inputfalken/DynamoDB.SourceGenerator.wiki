@@ -1,4 +1,21 @@
-Most projects only need step 1 and a new build.
+A clean build is not enough, because some changes only show in your items:
+
+| You use | Effect | Step |
+|---|---|---|
+| `AttributeName = "..."`, `[DynamoDBVersion("...")]` or `\\` in a name | **Can lose data:** saved under another name | [3](#3-check-saved-items) |
+| A converter that inherits its interface, or `[DynamoDBIgnore]` on a property that hides another | **Can lose data:** saved in another way, or not at all | [3](#3-check-saved-items) |
+| `SET {db.Home}` where `Home` is your own type | Saved under another name | [3](#3-check-saved-items) |
+| `DateTime` in UTC | Saved text changes, which matters in keys | [4](#utc-dates-stay-utc) |
+| Enums based on `long`, `ulong` or `uint` | Large values are saved as another number | [4](#enum-numbers-are-no-longer-cut) |
+| Items with values of another type than the member | Throws instead of reading `null` | [4](#values-that-cant-be-read-throw) |
+
+```mermaid
+flowchart LR
+    build["1-2. Update<br>and build"] --> items{"3. Saved items<br>affected?"}
+    items -->|No| behavior["4. Check<br>changed behavior"]
+    items -->|Yes| fix["Keep the old format<br>or correct the items"] --> behavior
+    behavior --> readers["5. Deploy applications<br>that only read"] --> writers["Deploy applications<br>that save"]
+```
 
 ## 1. Update the project
 
@@ -61,7 +78,8 @@ Most projects only need step 1 and a new build.
 + public Account(int count = 1) => Count = count;
 ```
 
-The build doesn't report parameters with another name than the member, so mark those constructors too.
+> [!WARNING]
+> The build doesn't report a parameter with another name than its member, such as `int total = 1` for `Count`. Mark those constructors too, because the saved value is still replaced by the default.
 
 **`[DynamoDBMarshaller]` needs a public type** that is neither nested nor generic.
 
@@ -77,7 +95,34 @@ The build doesn't report parameters with another name than the member, so mark t
 + [DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof((List<string> Tags, int Count)))]
 ```
 
-## 3. Check changed behavior
+## 3. Check saved items
+
+> [!IMPORTANT]
+> Keep the old name or format if you can. Then 2.x and 3.0.0 can run at the same time.
+>
+> Otherwise stop 2.x, correct the items and then start 3.0.0. If you skip this, nullable members are read as `null`, and the next save of the whole item removes the old value.
+
+### Saved under another name
+
+| Code | 2.x | 3.0.0 | What to do |
+|---|---|---|---|
+| `[DynamoDBProperty(AttributeName = "x")] string Name` | `Name` | `x` | Remove the name, or rename the attribute in the items. For a key, always remove the name |
+| `[DynamoDBVersion("x")] int? Version` | `Version` | `x` | Remove the name, or rename the attribute in the items |
+| `[DynamoDBProperty("a\\tb")]` | `a`, tab, `b` | `a\tb` | Use `"a\tb"`, or rename the attribute in the items |
+| `SET {db.Home} = {arg.Home}` of type `Address` | `Address` | `Home` | Move the value from `Address` to `Home` in the items |
+
+### Saved in another way
+
+| Code | 2.x | 3.0.0 | What to do |
+|---|---|---|---|
+| Custom converter that inherits `IValueTypeConverter<T>` or `IReferenceTypeConverter<T>` from a base class | Ignored | Used | Remove the converter, or correct the items. Also remove it if the build reports several for one type |
+| Property hidden by one with `[DynamoDBIgnore]` | Saved | Not saved | Remove `[DynamoDBIgnore]` to keep it |
+
+### Already saved wrong by 2.x
+
+With language settings such as German, 2.x read `-1.5` as `-15`. Check numbers that were read and saved again.
+
+## 4. Check changed behavior
 
 ### UTC dates stay UTC
 
@@ -92,9 +137,12 @@ flowchart LR
 ```
 
 - Call `ToLocalTime()` where you need local time.
-- Correct keys that were saved with an offset, because DynamoDB compares the text.
+- Correct keys that were saved with an offset, because DynamoDB compares the text. This includes servers in UTC, where 2.x saved `+00:00` instead of `Z`.
+- Dates that were saved with an offset are still read as local time.
 
 ### Enum numbers are no longer cut
+
+This only affects enums saved as numbers. Those based on `int`, the default, are saved as before.
 
 ```mermaid
 flowchart LR
@@ -108,7 +156,7 @@ flowchart LR
     end
 ```
 
-Reading `-1`, which 2.x saved for `ulong.MaxValue`, also throws. Correct the saved items, or keep the 2.x behavior with a converter for the enum.
+Reading `-1`, which 2.x saved for `ulong.MaxValue`, also throws. Negative numbers for `uint` enums can still be read. Correct the saved items, or keep the 2.x behavior, which still cuts large values, with a converter for the enum.
 
 <details>
 <summary>Converter that keeps the 2.x behavior</summary>
@@ -142,8 +190,13 @@ public class MyConverters : AttributeValueConverters
 | Another type than a nullable member, such as a number for `string?` | `null` | Throws. Correct the items, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that reads both types |
 | Text with several characters for `char` | The first character | Throws. Use `string` |
 | Value that a converter for a class reads as `null`, for a nullable member | `null` | Throws. Return a value, or save `NULL` instead |
-| `NULL` for a nullable member with a converter for a class | Sent to the converter | `null`. Apply defaults after reading |
-| `NULL` for an object or a nullable collection, with the AWS setting `InitializeCollections = true` | Empty | `null`, or throws if the member isn't nullable |
+
+### `NULL` is read as `null`
+
+| You use | 2.x | 3.0.0 |
+|---|---|---|
+| A converter for a class, on a nullable member | Sent to the converter | `null`. Apply defaults after reading |
+| The AWS setting `InitializeCollections = true`, for an object or a nullable collection | Empty | `null`, or throws if the member isn't nullable |
 
 With `InitializeCollections = true`, another type for an object or a collection is still read as empty.
 
@@ -155,19 +208,6 @@ With `InitializeCollections = true`, another type for an object or a collection 
 | `SET {db.Email} = {arg.Email}` with `null` | DynamoDB rejects it | Saves `NULL`. Use `REMOVE` to remove the attribute |
 | `SET {db.Home.City} = {arg.Home.City}` when `Home` is `null` | DynamoDB rejects it | Throws. Check your own object for `null` first, or make `Home` nullable and update all of it |
 
-## 4. Check saved items
+## 5. Deploy
 
-> [!IMPORTANT]
-> 2.x can't read large enum values from 3.0.0. Update applications that only read before those that save.
->
-> Renamed attributes, and values from converters that 2.x ignored, can't be read by the other version. Correct the items before 3.0.0 saves them, because old names of nullable members are read as `null`. To avoid this, keep the old name or format as described below.
-
-| Code | 2.x | 3.0.0 | What to do |
-|---|---|---|---|
-| `[DynamoDBProperty(AttributeName = "x")] string Name` | Saved as `Name` | Saved as `x` | Rename the attribute in the items, or remove the name. For a key, remove the name |
-| `[DynamoDBVersion("x")] int? Version` | Saved as `Version` | Saved as `x` | Same as above |
-| `SET {db.Home} = {arg.Home}` of type `Address` | Saved as `Address` | Saved as `Home` | Move the value in the items |
-| `[DynamoDBProperty("a\\tb")]` | Saved with a tab | Saved as `a\tb` | Rename the attribute in the items, or use `"a\tb"` |
-| Custom converter that inherits `IValueTypeConverter<T>` or `IReferenceTypeConverter<T>` from a base class | Ignored | Used | Correct the items, or remove the converter. Also remove it if the build reports several for one type |
-| Property hidden by one with `[DynamoDBIgnore]` | Saved | Not saved | Remove `[DynamoDBIgnore]` to keep it |
-| `-1.5` read with language settings such as German | `-15` | `-1.5` | Check numbers that were read and saved again |
+Update applications that only read before those that save, because 2.x can't read large enum values from 3.0.0.
