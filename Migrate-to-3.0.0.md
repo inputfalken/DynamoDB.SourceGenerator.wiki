@@ -31,7 +31,7 @@ Most projects only need step 1 and a new build.
   public DateTime Created { get; set; }
 ```
 
-**Types that lost their value are errors**, such as `object`, `Version` and classes that inherit `List<T>`. Ignore the member, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator#custom-converters) that also handles items saved by 2.x.
+**Types that lost their value are errors**, such as `object`, `Version` and classes that inherit `List<T>`. Ignore the member, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that also handles items saved by 2.x.
 
 ```diff
 + [DynamoDBIgnore]

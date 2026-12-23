@@ -1,0 +1,61 @@
+A converter supports another type, or changes how a type is saved.
+
+```mermaid
+flowchart LR
+    a["Uri"] -->|Write| b["UriConverter"] --> c["{ 'S': 'https://example.com/' }"]
+    c -->|Read| b
+    b --> a
+```
+
+## Support another type
+
+```csharp
+public class UriConverter : IReferenceTypeConverter<Uri> // IValueTypeConverter<T> for structs and enums
+{
+    // Return null when the value can't be read
+    public Uri? Read(AttributeValue value) =>
+        Uri.TryCreate(value.S, UriKind.Absolute, out var uri) ? uri : null;
+
+    public AttributeValue Write(Uri value) => new() { S = value.AbsoluteUri };
+}
+
+public class MyConverters : AttributeValueConverters
+{
+    public UriConverter UriConverter { get; } = new();
+}
+
+[DynamoDbMarshallerOptions(Converters = typeof(MyConverters))]
+[DynamoDBMarshaller]
+public partial record Link([property: DynamoDBHashKey] string Id, Uri Target);
+```
+
+## Replace a default
+
+Assign the inherited property. This saves every `DateTime` in the type as a Unix timestamp:
+
+```csharp
+public class EpochConverter : IValueTypeConverter<DateTime>
+{
+    public DateTime? Read(AttributeValue value) =>
+        long.TryParse(value.N, out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
+
+    // A DateTime without a kind is treated as local time, so prefer UTC
+    public AttributeValue Write(DateTime value) =>
+        new() { N = new DateTimeOffset(value).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) };
+}
+
+public class EpochConverters : AttributeValueConverters
+{
+    public EpochConverters() => DateTimeConverter = new EpochConverter();
+}
+```
+
+## Converters with dependencies
+
+If the class with converters takes constructor parameters, the marshaller becomes a method. Call it once and keep the result:
+
+```csharp
+var marshaller = Link.LinkMarshaller(new Link.MarshallerOptions(new MyConverters(dependency)));
+```
+
+If your type already has a member named `MarshallerOptions`, use `GeneratedMarshallerOptions`. Other generated names that are taken get the same prefix, such as `GeneratedLinkMarshaller`.

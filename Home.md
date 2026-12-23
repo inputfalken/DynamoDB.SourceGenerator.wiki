@@ -1,10 +1,12 @@
-DynamoDB.SourceGenerator writes the mapping code between your C# types and the low-level DynamoDB client at compile time.
+DynamoDB.SourceGenerator writes the mapping code between your C# types and the low-level DynamoDB client at compile time. New here? Start with the [README](https://github.com/inputfalken/DynamoDB.SourceGenerator#readme).
 
 | You want to | Go to |
 |---|---|
-| Get started | [README](https://github.com/inputfalken/DynamoDB.SourceGenerator#getting-started) |
+| Write updates, conditions and queries | [Expressions](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions) |
+| Create keys for tables and indexes | [Keys](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Keys) |
+| See how types are stored | [Type mapping](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Type-mapping) |
+| Store enums as names, or use several marshallers | [Configuration](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Configuration) |
+| Support another type | [Custom converters](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) |
 | Upgrade from 2.x | [Migrate to 3.0.0](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Migrate-to-3.0.0) |
-| See working examples | [Samples](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples) |
-| Compare the speed with the AWS SDK | [Benchmarks](https://inputfalken.github.io/DynamoDB.SourceGenerator/) |
-| See what changed in a version | [Releases](https://github.com/inputfalken/DynamoDB.SourceGenerator/releases) |
-| Report a problem | [Issues](https://github.com/inputfalken/DynamoDB.SourceGenerator/issues) |
+
+See also the [samples](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples) and [benchmarks](https://inputfalken.github.io/DynamoDB.SourceGenerator/).
