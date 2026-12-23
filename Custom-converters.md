@@ -27,6 +27,10 @@ public class MyConverters : AttributeValueConverters
 public partial record Link([property: DynamoDBHashKey] string Id, Uri Target);
 ```
 
+- Returning `null` from `Read` throws, also for nullable members.
+- `Read` is not called for missing values, or for `NULL` when the member is nullable. Nullable members are then `null`, and others throw.
+- A converter can inherit its interface from a base class.
+
 ## Replace a default
 
 Assign the inherited property. This saves every `DateTime` in the type as a Unix timestamp:

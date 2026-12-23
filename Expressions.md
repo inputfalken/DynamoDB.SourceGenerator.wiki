@@ -77,6 +77,7 @@ var orders = response.Items.Select(Order.OrderMarshaller.Unmarshall);
 |---|---|
 | `{db.Address.City}` | `#Address.#City` |
 | `SET {db.Note} = {arg.Note}` with `null` | Saves `NULL`. The member must be nullable |
+| `{arg.Address.City}` when `Address` is `null` | Throws. Check your own object for `null` first, not `arg`, or make `Address` nullable and update all of it |
 | `REMOVE {db.Note}` | Removes the attribute |
 | `attribute_not_exists({db.Note})` | Checks that the attribute is missing |
 

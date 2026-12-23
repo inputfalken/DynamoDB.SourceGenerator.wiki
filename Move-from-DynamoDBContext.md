@@ -9,4 +9,4 @@ Both use the same attributes, but some values are stored in another way:
 | `[DynamoDBVersion]` | Checks the version | Only sets the name |
 
 > [!WARNING]
-> Values that are stored in another way are not read until you add [custom converters](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters).
+> Reading values that are stored in another way throws until you add [custom converters](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters).

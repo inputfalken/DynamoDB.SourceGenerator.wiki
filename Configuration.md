@@ -27,7 +27,7 @@ var item = Marshallers.ContractMarshaller.Marshall(contract);
 
 ## Enums
 
-`[DynamoDbMarshallerOptions]` on a class or record applies to all its marshallers:
+`[DynamoDbMarshallerOptions]` on a class, record or struct applies to all its marshallers:
 
 ```csharp
 [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Name)]
@@ -43,6 +43,6 @@ public partial record Order([property: DynamoDBHashKey] string Id, OrderStatus S
 | `LowerCaseName` | `"paid"` | Yes |
 | `UpperCaseName` | `"PAID"` | Yes |
 
-Reading a number that doesn't fit the type of the enum throws.
+Reading a number that doesn't fit the type of the enum throws, except negative numbers that 2.x saved for `uint` enums.
 
 [Complete sample](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples/Configuration)

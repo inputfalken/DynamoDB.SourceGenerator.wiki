@@ -21,6 +21,8 @@ Other .NET types, such as `Uri` and `Queue<T>`, and classes that inherit a .NET 
 | `string?`, `int?` | `null` | Left out of the item |
 | `string` without [nullable reference types](https://learn.microsoft.com/dotnet/csharp/nullable-references) | `null` | Left out of the item |
 
+A saved `NULL` is read like a missing value, unless the member can't be null and has a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that reads it. A value that can't be converted throws, also for nullable members. Examples are a number for `string?` and text with several characters for `char`.
+
 > [!WARNING]
 > Saving an empty set, or a set with `null`, throws, because DynamoDB does not allow them. Use a nullable set with the value `null` instead.
 
@@ -34,6 +36,8 @@ Other .NET types, such as `Uri` and `Queue<T>`, and classes that inherit a .NET 
 | `[DynamoDBProperty("Contact")]` | Sets the name in the table |
 | `[DynamoDBIgnore]` | Leaves the member out |
 
+Names can contain any character, but give every saved member its own. The build only reports shared names when both members are read back.
+
 ## Members and constructors
 
 Every public property and field is saved, except those with `[DynamoDBIgnore]`. A property without a public `set` or `init` is only read back when the constructor sets it.
@@ -41,8 +45,9 @@ Every public property and field is saved, except those with `[DynamoDBIgnore]`. 
 | Type | Created with |
 |---|---|
 | Record | Its primary constructor |
+| Record from another project | An object initializer if that is enough, otherwise the public constructor with the most parameters that all match its properties. It must assign them unchanged, because the build can't check it |
 | Other types | An object initializer |
-| Any type with `[DynamoDBMarshallerConstructor]` | That constructor |
+| Any type in the same project with `[DynamoDBMarshallerConstructor]` | That constructor |
 
 ```csharp
 [DynamoDBMarshaller]
@@ -51,7 +56,7 @@ public partial class Account
     [DynamoDBMarshallerConstructor]
     public Account(string id, decimal balance)
     {
-        Id = id; // Assign each parameter directly
+        Id = id; // Assign each parameter directly. A fallback such as id ?? "x" also works
         Balance = balance;
     }
 
