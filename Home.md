@@ -24,9 +24,9 @@ flowchart TD
 - **[Configuration](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Configuration)**: several marshallers for one type, and enums as names
 - **[Custom converters](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters)**: support another type, or change how one is stored
 
-## Upgrade
+## Switch or upgrade
 
-- **[Move from DynamoDBContext](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Move-from-DynamoDBContext)**: what is stored in another way
+- **[Move from DynamoDBContext](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Move-from-DynamoDBContext)**: what changes in your code and data
 - **[Migrate to 3.0.0](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Migrate-to-3.0.0)**: what changed since 2.x
 
 See also the [samples](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples) and [benchmarks](https://inputfalken.github.io/DynamoDB.SourceGenerator/).
