@@ -7,7 +7,7 @@ A clean build is not enough, because some changes only show in your items:
 | `SET {db.Home}` where `Home` is your own type | Saved under another name | [3](#3-check-saved-items) |
 | `DateTime` in UTC | Saved text changes, which matters in keys | [4](#utc-dates-stay-utc) |
 | Enums based on `long`, `ulong` or `uint` | Large values are saved as another number | [4](#enum-numbers-are-no-longer-cut) |
-| Items with values of another type than the member | Throws instead of reading `null` | [4](#values-that-cant-be-read-throw) |
+| Items with values of another type than the member | Throws instead of reading `null` or an empty collection | [4](#values-that-cant-be-read-throw) |
 
 ```mermaid
 flowchart TD
@@ -35,88 +35,176 @@ flowchart TD
 
 ## 2. Fix build errors
 
-**`EnumConversion.Integer` is renamed**
+### Renamed enum option, and public types only
 
-```diff
-- [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Integer)]
-+ [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Number)]
+> 'EnumConversion' does not contain a definition for 'Integer'
+
+> Only public types that are neither nested nor generic are supported
+
+```csharp
+// Before
+[DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Integer)]
+[DynamoDBMarshaller]
+internal partial record Order(string Id, DayOfWeek Day);
+
+// After
+[DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Number)]
+[DynamoDBMarshaller]
+public partial record Order(string Id, DayOfWeek Day);
 ```
 
-**`Converter`, `StoreAsEpoch` and `StoreAsEpochLong` are errors**, also as arguments next to a name, such as `[DynamoDBHashKey("PK"), DynamoDBProperty(typeof(MyConverter))]`. 2.x ignored them, so items are saved as before without them.
+### Settings and types that did nothing are errors
 
-```diff
-- [DynamoDBProperty(StoreAsEpoch = true)]
-  public DateTime Created { get; set; }
+> 'StoreAsEpoch' on 'Created' is not supported, remove it
+
+> 'object?' is not supported, add a custom converter for it
+
+- **Settings:** 2.x ignored `Converter`, `StoreAsEpoch` and `StoreAsEpochLong`. Remove them, and items are saved as before.
+- **Types:** 2.x lost the value of types such as `object`, `Version` and classes that inherit `List<T>`. Ignore the member, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that also handles items saved by 2.x.
+
+```csharp
+// Before
+[DynamoDBProperty("CreatedAt", StoreAsEpoch = true)]
+public DateTime Created { get; set; }
+public object? Extra { get; set; }
+
+// After
+[DynamoDBProperty("CreatedAt")]
+public DateTime Created { get; set; }
+[DynamoDBIgnore]
+public object? Extra { get; set; }
 ```
 
-**Types that lost their value are errors**, such as `object`, `Version` and classes that inherit `List<T>`. Ignore the member, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that also handles items saved by 2.x.
+### Members can't share an attribute name
 
-```diff
-+ [DynamoDBIgnore]
-  public object? Extra { get; set; }
-```
+> 'Person' has several members with the attribute name 'Name': First, Name
 
-**Members that share an attribute name are errors**, because 2.x only saved one of them: the last one, or the inherited one. Ignore the others, or give them their own name and make them nullable, because saved items don't have them.
+2.x only saved one of them: the last one, or the inherited one.
 
-```diff
-- [DynamoDBProperty("Name")]
-- public string First { get; set; }
-+ [DynamoDBProperty("FirstName")]
-+ public string? First { get; set; }
+- **Different values:** give the others their own name, and make them nullable because saved items don't have them.
+- **Same value:** ignore the computed member.
 
-  public string Name { get; set; }
-```
+```csharp
+// Before
+[DynamoDBProperty("Name")]
+public string First { get; set; }
+public string Name { get; set; }
 
-**Optional constructor parameters that aren't used for their read-only member are errors**, because 2.x replaced the saved value with the default. Assign the parameter directly and mark the constructor, or ignore the member.
+[DynamoDBHashKey("pk")]
+public string Id { get; set; }
+public string pk => Id;
 
-```diff
-  public required string Id { get; set; }
-  public int Count { get; }
+// After
+[DynamoDBProperty("FirstName")]
+public string? First { get; set; }
+public string Name { get; set; }
 
-- public Account(int count = 1) => Count = Math.Abs(count);
-+ [DynamoDBMarshallerConstructor]
-+ public Account(int count = 1) => Count = count;
+[DynamoDBHashKey("pk")]
+public string Id { get; set; }
+[DynamoDBIgnore]
+public string pk => Id;
 ```
 
 > [!WARNING]
-> The build doesn't report a parameter with another name than its member, such as `int total = 1` for `Count`. Mark those constructors too, because the saved value is still replaced by the default.
+> If the computed member changes the value, as in `pk => Id.ToLowerInvariant()`, items have the changed value. Set `Id` to that value before you ignore `pk`. Otherwise existing items are not found.
 
-**`[DynamoDBMarshaller]` needs a public type** that is neither nested nor generic.
+### Constructor defaults no longer replace saved values
 
-```diff
-- internal partial record Person(string Id);
-+ public partial record Person(string Id);
+> 'Account' has no constructor that takes the values that are read and assigns them to their members. [...]
+
+2.x saved `Count` as `5`, but read it as `1`. Mark the constructor, or ignore the member.
+
+```csharp
+// Before
+public Account(int count = 1) => Count = count;
+public int Count { get; }
+
+// After
+[DynamoDBMarshallerConstructor]
+public Account(int count = 1) => Count = count;
+public int Count { get; }
 ```
 
-**A list as `ArgumentType` is one value**, so `arg.Count` is gone. The same goes for `arg.Value` of a nullable value.
+> [!WARNING]
+> The build doesn't report parameters that are passed on with `this(...)` or `base(...)`. Mark a constructor that assigns the member directly.
 
-```diff
-- [DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof(List<string>))]
-+ [DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof((List<string> Tags, int Count)))]
+### A list as `ArgumentType` is one value
+
+`arg` is now the whole list, so `arg.Count` is gone. The same goes for `arg.Value` of a nullable value. Send the count as a value of its own.
+
+```csharp
+// Before
+[DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof(List<string>))]
+
+// After
+[DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof((List<string> Tags, int Count)))]
 ```
 
 ## 3. Check saved items
 
+These changes build without errors. The samples keep your items as they are, so 2.x and 3.0.0 can run at the same time.
+
 > [!IMPORTANT]
-> Keep the old name or format if you can. Then 2.x and 3.0.0 can run at the same time.
->
-> Otherwise stop 2.x, correct the items and then start 3.0.0. If you skip this, nullable members are read as `null`, and the next save of the whole item removes the old value.
+> If you change the items instead, stop 2.x, correct them and then start 3.0.0. If you skip this, nullable members are read as `null`, and the next save of the whole item removes the old value.
 
-### Saved under another name
+### Names are used as written
 
-| Code | 2.x | 3.0.0 | What to do |
-|---|---|---|---|
-| `[DynamoDBProperty(AttributeName = "x")] string Name` | `Name` | `x` | Remove the name, or rename the attribute in the items. For a key, always remove the name |
-| `[DynamoDBVersion("x")] int? Version` | `Version` | `x` | Remove the name, or rename the attribute in the items |
-| `[DynamoDBProperty("a\\tb")]` | `a`, tab, `b` | `a\tb` | Use `"a\tb"`, or rename the attribute in the items |
-| `SET {db.Home} = {arg.Home}` of type `Address` | `Address` | `Home` | Move the value from `Address` to `Home` in the items |
+2.x ignored `AttributeName` and the name in `[DynamoDBVersion("...")]`, and read `\\t` in a name as a tab.
 
-### Saved in another way
+```csharp
+// Before: 2.x saves "Email", 3.0.0 saves "Mail"
+[DynamoDBProperty(AttributeName = "Mail")]
+public string Email { get; set; }
 
-| Code | 2.x | 3.0.0 | What to do |
-|---|---|---|---|
-| Custom converter that inherits `IValueTypeConverter<T>` or `IReferenceTypeConverter<T>` from a base class | Ignored | Used | Remove the converter, or correct the items. Also remove it if the build reports several for one type |
-| Property hidden by one with `[DynamoDBIgnore]` | Saved | Not saved | Remove `[DynamoDBIgnore]` to keep it |
+// Before: 2.x saves a tab between a and b, 3.0.0 saves a\tb
+[DynamoDBProperty("a\\tb")]
+public string Total { get; set; }
+
+// After: both are saved as in 2.x
+public string Email { get; set; }
+
+[DynamoDBProperty("a\tb")]
+public string Total { get; set; }
+```
+
+### Updates use the name of the member
+
+2.x used the name of the type for members of your own types. The code stays the same, but move the value from `Address` to `Home` in items that were updated like this.
+
+```csharp
+public Address Home { get; set; }
+
+(db, arg) => $"SET {db.Home} = {arg.Home}" // 2.x sets "Address", 3.0.0 sets "Home"
+```
+
+### Converters that inherit their interface are used
+
+2.x ignored a converter that gets its interface from a base class. Remove it to save items as before.
+
+```csharp
+public class MoneyConverter : NumberConverter<Money> { /* ... */ } // NumberConverter implements IReferenceTypeConverter<T>
+
+public class MyConverters : AttributeValueConverters
+{
+    // Before: 2.x saves { "M": { "Amount": { "N": "5" } } }, 3.0.0 saves { "N": "5" }
+    public MoneyConverter MoneyConverter { get; } = new();
+
+    // After: remove it
+}
+```
+
+A converter for a type that the library already supports, such as `string`, gives a build error instead: `'string' has several converters`. The fix is the same.
+
+### Ignored properties that hide another are not saved
+
+```csharp
+// Before: 2.x saves the inherited Note, 3.0.0 saves nothing
+[DynamoDBIgnore]
+public new string Note { get; set; }
+
+// After: saves Note
+public new string Note { get; set; }
+```
 
 ### Already saved wrong by 2.x
 
@@ -136,7 +224,14 @@ flowchart LR
     end
 ```
 
-- Call `ToLocalTime()` where you need local time.
+```csharp
+// Before: 2.x gives 14:00, 3.0.0 gives 12:00
+order.Created.ToString("HH:mm")
+
+// After: gives 14:00
+order.Created.ToLocalTime().ToString("HH:mm")
+```
+
 - Correct keys that were saved with an offset, because DynamoDB compares the text. This includes servers in UTC, where 2.x saved `+00:00` instead of `Z`.
 - Dates that were saved with an offset are still read as local time.
 
@@ -183,30 +278,72 @@ public class MyConverters : AttributeValueConverters
 
 ### Values that can't be read throw
 
-2.x read some of them as `null`, and the next save removed them from the item.
+2.x read the number `123` as `null` for a `string?`, and the next save removed it from the item. Correct the items, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that reads both types.
 
-| Saved value | 2.x | 3.0.0 |
+```csharp
+public class PhoneConverter : IReferenceTypeConverter<string>
+{
+    public string? Read(AttributeValue value) => value.S ?? value.N;
+    public AttributeValue Write(string value) => new() { S = value };
+}
+```
+
+| Also affected | 2.x | 3.0.0 |
 |---|---|---|
-| Another type than a nullable member, such as a number for `string?` | `null` | Throws. Correct the items, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that reads both types |
 | Text with several characters for `char` | The first character | Throws. Use `string` |
 | Value that a converter for a class reads as `null`, for a nullable member | `null` | Throws. Return a value, or save `NULL` instead |
 
 ### `NULL` is read as `null`
 
-| You use | 2.x | 3.0.0 |
+3.0.0 doesn't send `NULL` to a converter for a class when the member is nullable. Apply defaults after reading.
+
+```csharp
+// Before
+public string? Read(AttributeValue value) => value.NULL is true ? "Unknown" : value.S;
+var name = person.Name;
+
+// After
+public string? Read(AttributeValue value) => value.S;
+var name = person.Name ?? "Unknown";
+```
+
+### `InitializeCollections` no longer hides values
+
+This only affects you if you set `AWSConfigs.InitializeCollections = true`. It is off by default.
+
+| Saved value for an object or a collection | 2.x | 3.0.0 |
 |---|---|---|
-| A converter for a class, on a nullable member | Sent to the converter | `null`. Apply defaults after reading |
-| The AWS setting `InitializeCollections = true`, for an object or a nullable collection | Empty | `null`, or throws if the member isn't nullable |
+| `NULL`, for a nullable member | Empty | `null` |
+| `NULL`, for other members | Empty | Throws. Make the member nullable |
+| Another type, such as text for a list | Empty | Throws. Correct the items, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) |
 
-With `InitializeCollections = true`, another type for an object or a collection is still read as empty.
+### Empty sets throw
 
-### Sets and `null`
+DynamoDB doesn't allow empty sets, or sets with `null`, and rejected them in 2.x too. Use `null` instead of an empty set.
 
-| Code | 2.x | 3.0.0 |
-|---|---|---|
-| Save an empty set, or a set with `null` | DynamoDB rejects it | Throws. Use a nullable set with the value `null` |
-| `SET {db.Email} = {arg.Email}` with `null` | DynamoDB rejects it | Saves `NULL`. Use `REMOVE` to remove the attribute |
-| `SET {db.Home.City} = {arg.Home.City}` when `Home` is `null` | DynamoDB rejects it | Throws. Check your own object for `null` first, or make `Home` nullable and update all of it |
+```csharp
+// Before
+public HashSet<string> Tags { get; set; }
+post.Tags = tags;
+
+// After
+public HashSet<string>? Tags { get; set; }
+post.Tags = tags.Count > 0 ? tags : null;
+```
+
+### `null` in an update saves `NULL`
+
+DynamoDB rejected this in 2.x. Use `REMOVE` to remove the attribute.
+
+```csharp
+// Before: 3.0.0 saves NULL when Email is null
+(db, arg) => $"SET {db.Email} = {arg.Email}"
+
+// After: removes the attribute
+(db, arg) => $"REMOVE {db.Email}"
+```
+
+`SET {db.Home.City} = {arg.Home.City}` now throws when a nullable `Home` is `null`. DynamoDB rejected it in 2.x. Check `Home` for `null` first, or update all of it.
 
 ## 5. Deploy
 

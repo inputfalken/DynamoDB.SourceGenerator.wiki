@@ -39,16 +39,16 @@ Initializers such as `= [];` don't replace missing values. A saved `NULL` is rea
 | `[DynamoDBProperty("Contact")]` | Sets the name in the table |
 | `[DynamoDBIgnore]` | Leaves the member out |
 
-Names can contain any character, but give every saved member its own. The build only reports shared names when both members are read back.
+Names can contain any character. Every saved member needs its own, also when it is computed, and the build reports members that share one. Only types that are used solely as `ArgumentType` can share names.
 
 ## Members and constructors
 
-Every public property and field is saved, except those with `[DynamoDBIgnore]`. A property without a public `set` or `init` is only read back when the constructor sets it.
+Every public property and field is saved, also computed ones, except those with `[DynamoDBIgnore]`. A property without a public `set` or `init` is only read back when the constructor sets it.
 
 | Type | Created with |
 |---|---|
 | Record | Its primary constructor |
-| Record from another project | An object initializer if that is enough, otherwise the public constructor with the most parameters that all match its properties. It must assign them unchanged, because the build can't check it |
+| Record from another project | An object initializer if that is enough, otherwise its primary constructor, unless a read-only property needs another one. That constructor must assign its parameters unchanged, because the build can't check it |
 | Other types | An object initializer |
 | Any type in the same project with `[DynamoDBMarshallerConstructor]` | That constructor |
 

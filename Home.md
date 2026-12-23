@@ -11,7 +11,7 @@ flowchart TD
 ```
 
 > [!NOTE]
-> These pages describe 3.0.0. For 2.x, see the [README of 2.2.0](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/v2.2.0#readme).
+> These pages describe 3.0.0. For 2.x, see the [README of 2.1.6](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/v2.1.6#readme).
 
 ## Guides
 
