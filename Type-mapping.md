@@ -7,11 +7,14 @@
 | `bool` | `BOOL` (boolean) |
 | `MemoryStream` | `B` (binary) |
 | Arrays, including `byte[]`, and `List<T>` with its interfaces | `L` (list) |
-| `HashSet<T>`, `SortedSet<T>`, `ISet<T>`, `IReadOnlySet<T>` | `SS` (string set) or `NS` (number set) |
+| `HashSet<T>`, `SortedSet<T>`, `ISet<T>`, `IReadOnlySet<T>` of strings or numbers | `SS` (string set) or `NS` (number set) |
 | `Dictionary<string, T>` with its interfaces, `ILookup<string, T>` | `M` (map) |
 | Your own types and tuples | `M` (map) |
 
 Other .NET types, such as `Uri` and `Queue<T>`, and classes that inherit a .NET collection give a build error until you add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters).
+
+> [!TIP]
+> Use UTC for a `DateTime` in keys and queries. It is saved with its own offset, and DynamoDB compares dates as text.
 
 ## Missing values
 
@@ -21,7 +24,7 @@ Other .NET types, such as `Uri` and `Queue<T>`, and classes that inherit a .NET 
 | `string?`, `int?` | `null` | Left out of the item |
 | `string` without [nullable reference types](https://learn.microsoft.com/dotnet/csharp/nullable-references) | `null` | Left out of the item |
 
-A saved `NULL` is read like a missing value, unless the member can't be null and has a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that reads it. A value that can't be converted throws, also for nullable members. Examples are a number for `string?` and text with several characters for `char`.
+Initializers such as `= [];` don't replace missing values. A saved `NULL` is read like a missing value, unless the member can't be null and has a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that reads it. A value that can't be converted throws, also for nullable members. Examples are a number for `string?` and text with several characters for `char`.
 
 > [!WARNING]
 > Saving an empty set, or a set with `null`, throws, because DynamoDB does not allow them. Use a nullable set with the value `null` instead.

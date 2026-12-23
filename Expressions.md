@@ -1,4 +1,4 @@
-`ToAttributeExpression` turns your types into expressions for updates, conditions and queries.
+`ToAttributeExpression`, from the namespace `DynamoDBGenerator.Extensions`, turns your types into expressions for updates, conditions and queries.
 
 ```mermaid
 flowchart LR
@@ -9,12 +9,12 @@ flowchart LR
     l --> v["Values<br>:p1 = 3"]
 ```
 
-The examples use this type. Each `ArgumentType` holds the values for one kind of request:
+The examples use this type. `AccessName` is a name you choose, and `ArgumentType` holds the values for one kind of request:
 
 ```csharp
 [DynamoDBMarshaller]
 [DynamoDBMarshaller(AccessName = "Ship", ArgumentType = typeof((OrderStatus Status, OrderStatus Expected)))]
-[DynamoDBMarshaller(AccessName = "ByCustomer", ArgumentType = typeof((string CustomerId, DateTime From)))]
+[DynamoDBMarshaller(AccessName = "FindByCustomer", ArgumentType = typeof((string CustomerId, DateTime From)))]
 public partial record Order(
     [property: DynamoDBHashKey] string Id,
     [property: DynamoDBGlobalSecondaryIndexHashKey("ByCustomer")] string CustomerId,
@@ -54,7 +54,7 @@ await client.UpdateItemAsync(new UpdateItemRequest
 ## Query an index
 
 ```csharp
-var query = Order.ByCustomer.ToAttributeExpression(
+var query = Order.FindByCustomer.ToAttributeExpression(
     ("c1", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)),
     (db, arg) => $"{db.CustomerId} = {arg.CustomerId} AND {db.Created} >= {arg.From}"
 ); // #CustomerId = :p1 AND #Created >= :p2
@@ -76,6 +76,7 @@ var orders = response.Items.Select(Order.OrderMarshaller.Unmarshall);
 | Expression | Result |
 |---|---|
 | `{db.Address.City}` | `#Address.#City` |
+| `SET {db.Note} = {arg}` with `ArgumentType = typeof(string)` | `SET #Note = :p1` |
 | `SET {db.Note} = {arg.Note}` with `null` | Saves `NULL`. The member must be nullable |
 | `{arg.Address.City}` when `Address` is `null` | Throws. Check your own object for `null` first, not `arg`, or make `Address` nullable and update all of it |
 | `REMOVE {db.Note}` | Removes the attribute |

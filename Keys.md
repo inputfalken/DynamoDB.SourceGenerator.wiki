@@ -25,6 +25,13 @@ var index = Order.OrderMarshaller.IndexKeyMarshaller("ByCustomer").Keys("c1", cr
 // { "CustomerId": { "S": "c1" }, "Created": { "S": "2026-01-01T00:00:00.0000000Z" } }
 ```
 
+| Key | Use it to |
+|---|---|
+| Primary key | Get, update or delete an item |
+| Index key | Continue a query on an index, together with the primary key in `ExclusiveStartKey` |
+
+To read from an index, write a [query](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#query-an-index).
+
 These throw:
 
 | Code | Why |

@@ -52,6 +52,8 @@ public class EpochConverters : AttributeValueConverters
 }
 ```
 
+To change only one member, give it a type of its own, such as `public readonly record struct Epoch(DateTime Value);`, and add an `IValueTypeConverter<Epoch>`.
+
 ## Converters with dependencies
 
 If the class with converters takes constructor parameters, the marshaller becomes a method. Call it once and keep the result:
