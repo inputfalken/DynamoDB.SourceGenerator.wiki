@@ -14,7 +14,7 @@ flowchart LR
     build["1-2. Update<br>and build"] --> items{"3. Saved items<br>affected?"}
     items -->|No| behavior["4. Check<br>changed behavior"]
     items -->|Yes| fix["Keep the old format<br>or correct the items"] --> behavior
-    behavior --> readers["5. Deploy applications<br>that only read"] --> writers["Deploy applications<br>that save"]
+    behavior --> deploy["5. Deploy,<br>readers first"]
 ```
 
 ## 1. Update the project
