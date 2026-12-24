@@ -140,6 +140,8 @@ Items without `Count` now throw instead of using the default. If you have such i
 + public int? Count { get; }
 ```
 
+Structs with read-only members, such as `readonly struct OrderId`, give the same error, because 2.x read their default value. Mark their constructor too.
+
 Parameters that are passed on give the same error:
 
 - With `this(...)`, mark the constructor that assigns the member directly.
