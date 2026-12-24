@@ -13,6 +13,20 @@ flowchart TD
 > [!NOTE]
 > These pages describe 3.0.0. For 2.x, see the [README of 2.1.6](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/v2.1.6#readme).
 
+## What 3.0.0 supports
+
+| | |
+|---|---|
+| Runs on | .NET 10 or later, also with [Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/), and `AWSSDK.DynamoDBv2` 4.1.100.1 or later |
+| [Your types](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Type-mapping#your-own-types) | Public classes, records and structs, also inside each other and in collections |
+| [Values](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Type-mapping) | Text, numbers, dates, enums, binary, lists, sets, dictionaries and tuples |
+| [Other types](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) | With a converter that you write, also for [derived types](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters#derived-types) |
+| [Keys](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Keys) | Tables, global and local secondary indexes |
+| [Expressions](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions) | Updates, conditions, queries, filters and projections |
+| Unsupported types | Build error `DYNAMODBGEN001` |
+
+You send the requests yourself with the DynamoDB client.
+
 ## Guides
 
 - **[Expressions](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions)**: write updates, conditions and queries

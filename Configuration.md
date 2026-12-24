@@ -43,6 +43,6 @@ public partial record Order([property: DynamoDBHashKey] string Id, OrderStatus S
 | `LowerCaseName` | `"paid"` | Yes |
 | `UpperCaseName` | `"PAID"` | Yes |
 
-Reading a number that doesn't fit the type of the enum throws.
+`Number` and the name options can't read each other's values, so convert saved items before you switch. A number that doesn't fit the type of the enum throws.
 
 [Complete sample](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples/Configuration)

@@ -59,6 +59,52 @@ public class EpochConverters : AttributeValueConverters
 
 To change only one member, give it a type of its own, such as `public readonly record struct Epoch(DateTime Value);`, and add an `IValueTypeConverter<Epoch>`.
 
+## Derived types
+
+A converter for the base type can save which type the value has. Without one, an abstract type gives a build error, and members of a derived type are not saved.
+
+```mermaid
+flowchart LR
+    a["Circle"] --> s["ShapeConverter"]
+    b["Square"] --> s
+    s <--> m["M (map)<br>$type = circle<br>Radius = 2"]
+```
+
+<details>
+<summary>Converter for derived types</summary>
+
+```csharp
+public abstract record Shape;
+
+[DynamoDBMarshaller]
+public partial record Circle(double Radius) : Shape;
+
+[DynamoDBMarshaller]
+public partial record Square(double Side) : Shape;
+
+public class ShapeConverter : IReferenceTypeConverter<Shape>
+{
+    public Shape? Read(AttributeValue value) => value.M?.GetValueOrDefault("$type")?.S switch
+    {
+        "circle" => Circle.CircleMarshaller.Unmarshall(value.M),
+        "square" => Square.SquareMarshaller.Unmarshall(value.M),
+        _ => null
+    };
+
+    public AttributeValue Write(Shape value) => value switch
+    {
+        Circle x => WithType("circle", Circle.CircleMarshaller.Marshall(x)),
+        Square x => WithType("square", Square.SquareMarshaller.Marshall(x)),
+        _ => throw new InvalidOperationException($"Unknown shape '{value.GetType()}'")
+    };
+
+    private static AttributeValue WithType(string type, Dictionary<string, AttributeValue> members) =>
+        new() { M = new(members) { ["$type"] = new() { S = type } } };
+}
+```
+
+</details>
+
 ## Converters with dependencies
 
 If only you can create the class with converters, because it takes constructor parameters, is abstract, has a private constructor or has a `required` member, the marshaller becomes a method. Call it once and keep the result:

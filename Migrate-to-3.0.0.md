@@ -1,4 +1,9 @@
-A clean build is not enough, because some changes only show in your items:
+```mermaid
+flowchart LR
+    a["1. Update<br>the project"] --> b["2. Fix<br>build errors"] --> c["3. Check<br>saved items"] --> d["4. Check<br>changed behavior"] --> e["5. Deploy"]
+```
+
+A clean build is not enough. These changes only show when the application runs:
 
 | You use | Effect | Step |
 |---|---|---|
@@ -6,10 +11,12 @@ A clean build is not enough, because some changes only show in your items:
 | A converter that inherits its interface, or `[DynamoDBIgnore]` on a property that hides another | **Can lose data:** saved in another way, or not at all | [3](#3-check-saved-items) |
 | `SET {db.Home}` where `Home` is your own type | Saved under another name | [3](#3-check-saved-items) |
 | `DateTime` in UTC | Saved text changes, which matters in keys | [4](#utc-dates-stay-utc) |
-| Enums based on `long`, `ulong` or `uint` | Large values are saved as another number | [4](#enum-numbers-are-no-longer-cut) |
+| Enums based on `long`, `ulong` or `uint` | Large values were cut in 2.x, and are now saved correctly | [4](#enum-numbers-are-no-longer-cut) |
 | `SortedSet<string>` | Sorted in another way | [4](#sorted-sets-of-strings-no-longer-depend-on-the-culture) |
 | An interface that inherits another, as `ArgumentType` or in it | More members are included | [4](#inherited-interface-members-are-included) |
 | Items with values of another type than the member | Throws instead of reading `null` or an empty collection | [4](#values-that-cant-be-read-throw) |
+| A converter for a class that returns a default for `NULL` | Nullable members are `null` instead | [4](#null-is-read-as-null) |
+| `AWSConfigs.InitializeCollections = true` | `NULL` is no longer read as an empty collection | [4](#initializecollections-no-longer-hides-values) |
 
 ## 1. Update the project
 
@@ -23,26 +30,21 @@ A clean build is not enough, because some changes only show in your items:
 + <PackageReference Include="DynamoDBGenerator.SourceGenerator" Version="3.0.0" />
 ```
 
-- On .NET 8 or 9, keep **both** packages on 2.x.
+- On .NET 8 or 9, keep **both** packages on 2.x. If 2.1.6 then gives the warning `CS9057`, it needs a newer .NET SDK.
 - If you reference `AWSSDK.DynamoDBv2` directly, use 4.1.100.1 or later.
 - In a library, add `PrivateAssets="all"` to the reference to `DynamoDBGenerator.SourceGenerator`. Otherwise projects that use the library also get the generator.
 
 ## 2. Fix build errors
 
+Errors from the generator have the code `DYNAMODBGEN001`. Fix these first, because they cause others.
+
 ### Renamed enum option
 
 > 'EnumConversion' does not contain a definition for 'Integer'
 
-```csharp
-// Before
-[DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Integer)]
-[DynamoDBMarshaller]
-public partial record Order(string Id, DayOfWeek Day);
-
-// After
-[DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Number)]
-[DynamoDBMarshaller]
-public partial record Order(string Id, DayOfWeek Day);
+```diff
+- [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Integer)]
++ [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Number)]
 ```
 
 ### Keys must match what a table can have
@@ -141,12 +143,21 @@ public Account(int count = 1) => Count = count;
 public int Count { get; }
 ```
 
-Parameters that are passed on with `this(...)` or `base(...)` give the same error. Mark a constructor that assigns the member directly.
+Items without `Count` were read as `1`, but now throw. If you have such items, make it nullable:
+
+```csharp
+[DynamoDBMarshallerConstructor]
+public Account(int? count = 1) => Count = count ?? 1;
+public int? Count { get; }
+```
+
+Parameters that are passed on give the same error:
+
+- With `this(...)`, mark the constructor that assigns the member directly.
+- With `base(...)`, add `init` to the member in the base class.
 
 > [!WARNING]
-> For a type from another assembly, the build only reports this when the parameter has the name of the member and the type has no constructor without parameters. Otherwise its read-only members get their default value.
->
-> It also doesn't report a second constructor of a record that only validates a parameter with a method, without storing it. The member then keeps its default value. Store the value in the constructor.
+> The build doesn't see all of these, such as types from another assembly, or a second constructor of a record that only validates its parameter. Save and read such a type once, and check its read-only members.
 
 The same error is given for a read-only member of a record when the parameter with its name is not stored, because 2.x lost the value.
 
@@ -168,7 +179,7 @@ public partial record Order(string Id, int Count)
 
 > The converter 'MyConverter' handles several types, use one converter for each
 
-2.x only used the first type. Split the class:
+2.x only used the first type, and saved the other as an object with all its members. Split the class:
 
 ```csharp
 // Before
@@ -179,7 +190,12 @@ public class UriConverter : IReferenceTypeConverter<Uri> { /* ... */ }
 public class VersionConverter : IReferenceTypeConverter<Version> { /* ... */ }
 ```
 
+> [!WARNING]
+> If you add the second converter to your `AttributeValueConverters`, it must also read items saved by 2.x. For your own types, leave it out to save items as before.
+
 ### A list as `ArgumentType` is one value
+
+> 'Post.ListstringValues' does not contain a definition for 'Count'
 
 `arg` is now the whole list, so `arg.Count` is gone. The same goes for `arg.Value` of a nullable value. Send the count as a value of its own.
 
@@ -193,10 +209,10 @@ public class VersionConverter : IReferenceTypeConverter<Version> { /* ... */ }
 
 ## 3. Check saved items
 
-These changes build without errors. The samples keep your items as they are, so 2.x and 3.0.0 can run at the same time.
+These changes build without errors. The samples keep your items as they are, so 2.x and 3.0.0 can run at the same time. The exception is [updates](#updates-use-the-name-of-the-member).
 
 > [!IMPORTANT]
-> If you change the items instead, stop 2.x, correct them and then start 3.0.0. If you skip this, nullable members are read as `null`, and the next save of the whole item removes the old value.
+> If you change the items instead, stop 2.x, correct them and then start 3.0.0. If you skip this, nullable members with a changed name are read as `null`, and the next save of the whole item removes the old value.
 
 ### Names are used as written
 
@@ -220,13 +236,16 @@ public string Total { get; set; }
 
 ### Updates use the name of the member
 
-2.x used the name of the type for members of your own types. The code stays the same, but move the value from `Address` to `Home` in items that were updated like this.
+2.x used the name of the type for members of your own types, and `ValueTuple` for tuples. The code stays the same, but stop 2.x and move the value from `Address` to `Home` in items that were updated like this.
 
 ```csharp
 public Address Home { get; set; }
 
 (db, arg) => $"SET {db.Home} = {arg.Home}" // 2.x sets "Address", 3.0.0 sets "Home"
 ```
+
+- If the type also has a member named `Address`, 2.x replaced its value. Check which one is right.
+- Conditions had the same problem: `attribute_exists({db.Home})` now checks `Home`.
 
 ### Converters that inherit their interface are used
 
@@ -250,7 +269,7 @@ A converter for a type that the library already supports, such as `string`, give
 ### Ignored properties that hide another are not saved
 
 ```csharp
-// Before: 2.x saves the inherited Note, 3.0.0 saves nothing
+// Before: 2.x saves Note anyway, 3.0.0 saves nothing
 [DynamoDBIgnore]
 public new string Note { get; set; }
 
@@ -258,9 +277,16 @@ public new string Note { get; set; }
 public new string Note { get; set; }
 ```
 
+If the inherited property has a name, such as `[DynamoDBProperty("n")]`, add it to `Note` too, because 2.x used it.
+
 ### Already saved wrong by 2.x
 
-With language settings such as German, 2.x read `-1.5` as `-15`. Check numbers that were read and saved again.
+Check values that were read and saved again with these language settings:
+
+| Language | 2.x read | As |
+|---|---|---|
+| Such as German | `-1.5` | `-15` |
+| Such as Thai or Persian | `DateOnly` in 2026 | Another year, such as 1483 |
 
 ## 4. Check changed behavior
 
@@ -286,6 +312,8 @@ order.Created.ToLocalTime().ToString("HH:mm")
 
 - Correct keys that were saved with an offset, because DynamoDB compares the text. This includes servers in UTC, where 2.x saved `+00:00` instead of `Z`.
 - Dates that were saved with an offset are still read as local time.
+- Compare with `DateTime.UtcNow` instead of `DateTime.Now`.
+- Dates in a local format, such as `03/04/2026` from another program, are always read with the month first. Correct them to ISO 8601.
 
 ### Enum numbers are no longer cut
 
@@ -303,7 +331,7 @@ flowchart LR
     end
 ```
 
-Reading `-1`, which 2.x saved for `ulong.MaxValue`, also throws. Negative numbers for `uint` enums can still be read. Correct the saved items, or keep the 2.x behavior, which still cuts large values, with a converter for the enum.
+Reading a negative number for a `ulong` enum, such as `-1` that 2.x saved for `ulong.MaxValue`, also throws. Negative numbers for `uint` enums can still be read. Correct the saved items, or keep the 2.x behavior, which still cuts large values, with a converter for the enum.
 
 <details>
 <summary>Converter that keeps the 2.x behavior</summary>
@@ -328,6 +356,14 @@ public class MyConverters : AttributeValueConverters
 
 </details>
 
+### Sorted sets of strings no longer depend on the culture
+
+2.x lost strings that are equal in the current culture, such as the two ways of writing `é`. The order is now `A B a b` instead of `a A b B`. Sort the values when you show them.
+
+### Inherited interface members are included
+
+2.x left out members that an interface inherits. Ignore those that should not be saved. If several have the same name, declare the one to use in the interface itself.
+
 ### Values that can't be read throw
 
 2.x read the number `123` as `null` for a `string?`, and the next save removed it from the item. Correct the items, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) that reads both types.
@@ -338,11 +374,16 @@ public class PhoneConverter : IReferenceTypeConverter<string>
     public string? Read(AttributeValue value) => value.S ?? value.N;
     public AttributeValue Write(string value) => new() { S = value };
 }
+
+public class MyConverters : AttributeValueConverters
+{
+    public MyConverters() => StringConverter = new PhoneConverter(); // Used for all strings in the type
+}
 ```
 
 | Also affected | 2.x | 3.0.0 |
 |---|---|---|
-| Number that is too large for `float` | Infinity | Throws. Use `double` or `decimal` |
+| Number that is too large for `float` | Infinity | Throws. Use `double` |
 | Unreadable element of an `IEnumerable<T>` | Throws when enumerated | Throws from `Unmarshall` |
 | Text with several characters for `char` | The first character | Throws. Use `string` |
 | Value that a converter for a class reads as `null`, for a nullable member | `null` | Throws. Return a value, or save `NULL` instead |
@@ -371,52 +412,26 @@ This only affects you if you set `AWSConfigs.InitializeCollections = true`. It i
 | `NULL`, for other members | Empty | Throws. Make the member nullable |
 | Another type, such as text for a list | Empty | Throws. Correct the items, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) |
 
-### Sorted sets of strings no longer depend on the culture
-
-2.x lost strings that are equal in the current culture, such as the two ways of writing `é`. The order is now `A B a b` instead of `a A b B`. Sort the values when you show them.
-
-### Inherited interface members are included
-
-2.x left out members that an interface inherits. Ignore those that should not be saved. If several have the same name, declare the one to use in the interface itself.
-
-### Values that DynamoDB can't store throw
+### Two values throw instead of being changed
 
 | Value | 2.x | 3.0.0 |
 |---|---|---|
-| `NaN`, infinity or a `double` that is too large or too small | DynamoDB rejects the request | Throws with the name of the member |
 | `char` that is half of a character, such as an emoji | Saved as `\uFFFD` | Throws. Use `string` |
 | Index key with several attributes for one part | Only the first is used | Throws. Use a [query](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#query-an-index) |
 
-### Empty sets throw
+### Requests that already failed in 2.x
 
-DynamoDB doesn't allow empty sets, or sets with `null`, and rejected them in 2.x too. Use `null` instead of an empty set.
+These only affect you if you catch the error from DynamoDB.
 
-```csharp
-// Before
-public HashSet<string> Tags { get; set; }
-post.Tags = tags;
-
-// After
-public HashSet<string>? Tags { get; set; }
-post.Tags = tags.Count > 0 ? tags : null;
-```
-
-### `null` in an update saves `NULL`
-
-DynamoDB rejected this in 2.x. Use `REMOVE` to remove the attribute.
-
-```csharp
-// Before: 3.0.0 saves NULL when Email is null
-(db, arg) => $"SET {db.Email} = {arg.Email}"
-
-// After: removes the attribute
-(db, arg) => $"REMOVE {db.Email}"
-```
-
-A condition such as `{db.Email} = {arg.Email}` with `null` doesn't match a missing attribute. Use `attribute_not_exists({db.Email})`.
-
-`SET {db.Home.City} = {arg.Home.City}` now throws when a nullable `Home` is `null`. DynamoDB rejected it in 2.x. Check `Home` for `null` first, or update all of it.
+| Request | 3.0.0 |
+|---|---|
+| Saves an empty set, or a set with `null` | Throws before the request. Make the set nullable, and use `null` instead |
+| `SET {db.Email} = {arg.Email}` with `null` | Saves `NULL`, except in the key of an index. See [how to remove it instead](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#null) |
+| `SET {db.Home.City} = {arg.Home.City}` with `null` as `Home` | Throws before the request. Check `Home` first, or update all of it |
+| Saves `NaN`, infinity or a `double` that is too large or too small | Throws with the name of the member |
 
 ## 5. Deploy
 
-Update applications that only read before those that save, because 2.x can't read large enum values from 3.0.0.
+1. Update applications that only read, because 2.x can't read large enum values from 3.0.0. For `ulong` enums, use the [converter](#enum-numbers-are-no-longer-cut) until 2.x no longer saves.
+2. Update those that save.
+3. Correct dates in keys last, because 2.x keeps saving them with an offset.

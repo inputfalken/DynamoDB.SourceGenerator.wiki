@@ -27,10 +27,18 @@ var index = Order.OrderMarshaller.IndexKeyMarshaller("ByCustomer").Keys("c1", cr
 
 | Key | Use it to |
 |---|---|
-| Primary key | Get, update or delete an item |
-| Index key | Continue a query on an index, together with the primary key in `ExclusiveStartKey` |
+| Primary key | Get, update or delete an item. If the table has a sort key, use `Keys`, because DynamoDB rejects half a key |
+| Index key | Start a query on an index after an item you choose, together with the primary key |
 
-To read from an index, write a [query](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#query-an-index).
+```csharp
+// For a local secondary index, use RangeKey, because the primary key already has the partition key
+request.ExclusiveStartKey = new([
+    .. Order.OrderMarshaller.PrimaryKeyMarshaller.PartitionKey("1"),
+    .. Order.OrderMarshaller.IndexKeyMarshaller("ByCustomer").Keys("c1", created)
+]);
+```
+
+To read from an index, or its next page, see [Query an index](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#query-an-index).
 
 These throw:
 
