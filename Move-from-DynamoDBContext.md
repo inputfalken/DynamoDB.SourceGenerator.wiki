@@ -3,7 +3,7 @@
 ```mermaid
 flowchart LR
     subgraph after["This library"]
-        t2["Your type"] <--> m["Marshaller"] <--> c2["Your request<br>with the client"] <--> d2["DynamoDB"]
+        t2["Your type"] <--> m["Marshaller and<br>your request"] <--> d2["DynamoDB"]
     end
     subgraph before["DynamoDBContext"]
         t1["Your type"] <--> c1["DynamoDBContext"] <--> d1["DynamoDB"]

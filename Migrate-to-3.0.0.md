@@ -1,7 +1,8 @@
-```mermaid
-flowchart LR
-    a["1. Update<br>the project"] --> b["2. Fix<br>build errors"] --> c["3. Check<br>saved items"] --> d["4. Check<br>changed behavior"] --> e["5. Deploy"]
-```
+1. [Update the project](#1-update-the-project)
+2. [Fix build errors](#2-fix-build-errors)
+3. [Check saved items](#3-check-saved-items)
+4. [Check changed behavior](#4-check-changed-behavior)
+5. [Deploy](#5-deploy)
 
 A clean build is not enough. These changes only show when the application runs:
 
