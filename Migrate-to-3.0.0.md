@@ -57,18 +57,10 @@ Errors from the generator have the code `DYNAMODBGEN001`. Fix these first, becau
 
 DynamoDB does not allow these, so correct the attributes to match your table. See [Keys](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Keys#what-can-be-a-key).
 
-```csharp
-// Before
-[DynamoDBHashKey]
-public string Id { get; set; }
-[DynamoDBHashKey]
-public string Email { get; set; }
-
-// After
-[DynamoDBHashKey]
-public string Id { get; set; }
-[DynamoDBGlobalSecondaryIndexHashKey("ByEmail")]
-public string Email { get; set; }
+```diff
+- [DynamoDBHashKey]
++ [DynamoDBGlobalSecondaryIndexHashKey("ByEmail")]
+  public string Email { get; set; }
 ```
 
 ### Settings and types that did nothing are errors
@@ -130,25 +122,22 @@ public string pk => Id;
 
 > 'Account' has no constructor that takes the values that are read and assigns them to their members. [...]
 
-2.x saved `Count` as `5`, but read it as `1`. Mark the constructor, or ignore the member.
+2.x saved `Count` as `5`, but read it as `1`. Mark the constructor, or ignore the member:
 
-```csharp
-// Before
-public Account(int count = 1) => Count = count;
-public int Count { get; }
-
-// After
-[DynamoDBMarshallerConstructor]
-public Account(int count = 1) => Count = count;
-public int Count { get; }
+```diff
++ [DynamoDBMarshallerConstructor]
+  public Account(int count = 1) => Count = count;
+  public int Count { get; }
 ```
 
-Items without `Count` were read as `1`, but now throw. If you have such items, make it nullable:
+Items without `Count` now throw instead of using the default. If you have such items, make it nullable:
 
-```csharp
-[DynamoDBMarshallerConstructor]
-public Account(int? count = 1) => Count = count ?? 1;
-public int? Count { get; }
+```diff
++ [DynamoDBMarshallerConstructor]
+- public Account(int count = 1) => Count = count;
+- public int Count { get; }
++ public Account(int? count = 1) => Count = count ?? 1;
++ public int? Count { get; }
 ```
 
 Parameters that are passed on give the same error:
@@ -161,18 +150,12 @@ Parameters that are passed on give the same error:
 
 The same error is given for a read-only member of a record when the parameter with its name is not stored, because 2.x lost the value.
 
-```csharp
-// Before
-public partial record Order(string Id, int Count)
-{
-    public int Count { get; }
-}
-
-// After
-public partial record Order(string Id, int Count)
-{
-    public int Count { get; } = Count;
-}
+```diff
+  public partial record Order(string Id, int Count)
+  {
+-     public int Count { get; }
++     public int Count { get; } = Count;
+  }
 ```
 
 ### A converter class handles one type
@@ -181,13 +164,10 @@ public partial record Order(string Id, int Count)
 
 2.x only used the first type, and saved the other as an object with all its members. Split the class:
 
-```csharp
-// Before
-public class MyConverter : IReferenceTypeConverter<Uri>, IReferenceTypeConverter<Version> { /* ... */ }
-
-// After
-public class UriConverter : IReferenceTypeConverter<Uri> { /* ... */ }
-public class VersionConverter : IReferenceTypeConverter<Version> { /* ... */ }
+```diff
+- public class MyConverter : IReferenceTypeConverter<Uri>, IReferenceTypeConverter<Version> { /* ... */ }
++ public class UriConverter : IReferenceTypeConverter<Uri> { /* ... */ }
++ public class VersionConverter : IReferenceTypeConverter<Version> { /* ... */ }
 ```
 
 > [!WARNING]
@@ -199,17 +179,14 @@ public class VersionConverter : IReferenceTypeConverter<Version> { /* ... */ }
 
 `arg` is now the whole list, so `arg.Count` is gone. The same goes for `arg.Value` of a nullable value. Send the count as a value of its own.
 
-```csharp
-// Before
-[DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof(List<string>))]
-
-// After
-[DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof((List<string> Tags, int Count)))]
+```diff
+- [DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof(List<string>))]
++ [DynamoDBMarshaller(AccessName = "WithTags", ArgumentType = typeof((List<string> Tags, int Count)))]
 ```
 
 ## 3. Check saved items
 
-These changes build without errors. The samples keep your items as they are, so 2.x and 3.0.0 can run at the same time. The exception is [updates](#updates-use-the-name-of-the-member).
+These changes build without errors. Except for [updates](#updates-use-the-name-of-the-member), the samples keep your items as they are, so 2.x and 3.0.0 can run at the same time.
 
 > [!IMPORTANT]
 > If you change the items instead, stop 2.x, correct them and then start 3.0.0. If you skip this, nullable members with a changed name are read as `null`, and the next save of the whole item removes the old value.
@@ -268,16 +245,22 @@ A converter for a type that the library already supports, such as `string`, give
 
 ### Ignored properties that hide another are not saved
 
-```csharp
-// Before: 2.x saves Note anyway, 3.0.0 saves nothing
-[DynamoDBIgnore]
-public new string Note { get; set; }
+2.x saved them anyway, under the name of the inherited property:
 
-// After: saves Note
-public new string Note { get; set; }
+```diff
+  public class Base
+  {
+      [DynamoDBProperty("n")]
+      public string Note { get; set; }
+  }
+
+  public partial class Post : Base
+  {
+-     [DynamoDBIgnore]
++     [DynamoDBProperty("n")] // Not needed if the inherited property has no name
+      public new string Note { get; set; }
+  }
 ```
-
-If the inherited property has a name, such as `[DynamoDBProperty("n")]`, add it to `Note` too, because 2.x used it.
 
 ### Already saved wrong by 2.x
 
