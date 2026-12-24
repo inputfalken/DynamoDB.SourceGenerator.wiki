@@ -41,7 +41,9 @@ Assign the inherited property. This saves every `DateTime` in the type as a Unix
 public class EpochConverter : IValueTypeConverter<DateTime>
 {
     public DateTime? Read(AttributeValue value) =>
-        long.TryParse(value.N, out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
+        long.TryParse(value.N, out var seconds)
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime
+            : null;
 
     // A DateTime without a kind is treated as local time, so prefer UTC
     public AttributeValue Write(DateTime value) =>

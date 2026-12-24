@@ -15,7 +15,7 @@ flowchart TD
 
 ## What 3.0.0 supports
 
-| | |
+| Area | Support |
 |---|---|
 | Runs on | .NET 10 or later, also with [Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/), and `AWSSDK.DynamoDBv2` 4.1.100.1 or later |
 | [Your types](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Type-mapping#your-own-types) | Public classes, records and structs, also inside each other and in collections |

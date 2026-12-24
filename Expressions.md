@@ -90,7 +90,10 @@ await foreach (var page in client.Paginators.Query(request).Responses)
 This expression uses no value, so pass any order, but not `null`:
 
 ```csharp
-var isNew = Order.OrderMarshaller.ToAttributeExpression(order, (db, _) => $"attribute_not_exists({db.Id})");
+var isNew = Order.OrderMarshaller.ToAttributeExpression(
+    order,
+    (db, _) => $"attribute_not_exists({db.Id})"
+);
 
 await client.PutItemAsync(new PutItemRequest
 {
