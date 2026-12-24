@@ -44,7 +44,7 @@ Fix errors with the code `DYNAMODBGEN001` first, because they cause others. One 
 | The error contains | Go to |
 |---|---|
 | `does not contain a definition for 'Integer'` | Use `EnumConversion.Number`. It saves the same numbers |
-| `can not be a key`, `partition key`, `sort key`, `index` or `too many keys` | [Keys](#keys-must-match-your-table) |
+| `cannot be a key`, `partition key`, `sort key`, `index` or `too many keys` | [Keys](#keys-must-match-your-table) |
 | `is not supported, remove it` | Remove the setting. 2.x ignored it, so items are saved as before |
 | `is not supported, add a custom converter for it` | [Types](#types-that-lost-their-value) |
 | `several members with the attribute name` | [Shared names](#members-that-share-a-name) |
@@ -100,9 +100,9 @@ public bool Active { get; set; }
 
 | Error | What to do |
 |---|---|
-| `'Active' can not be a key, because 'bool' is not stored as [...]` | It is most likely not a key, so remove the key attribute and keep the name. A converter would change how it is saved |
+| `'Active' cannot be a key, because 'bool' is not stored as [...]` | It is most likely not a key, so remove the key attribute and keep the name. A converter would change how it is saved |
 | `A table can only have one partition key [...]: Id, Email`, or `sort key` | Only the real key keeps the attribute. 2.x used the first one in the error |
-| `'Id' can not be both the partition key and the sort key [...]` | Keep only the attribute that matches the table. If the table has another key, add its attribute to that member |
+| `'Id' cannot be both the partition key and the sort key [...]` | Keep only the attribute that matches the table. If the table has another key, add its attribute to that member |
 | `The index name 'By customer' is not valid`, `has no index name` or `Several indexes have the name` | Use the name from the table, also in `IndexKeyMarshaller("...")`, where a wrong name only throws when the code runs |
 
 <details>
