@@ -27,12 +27,14 @@ var item = Marshallers.ContractMarshaller.Marshall(contract);
 
 ## Enums
 
-`[DynamoDbMarshallerOptions]` on a class, record or struct applies to all its marshallers:
+`[DynamoDbMarshallerOptions]` on a class, record or struct applies to all its marshallers, and to the types of its members. Options on a member's own type are ignored when it is saved as part of another type:
 
 ```csharp
 [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Name)]
 [DynamoDBMarshaller]
 public partial record Order([property: DynamoDBHashKey] string Id, OrderStatus Status);
+
+public enum OrderStatus { New = 1, Paid = 2 }
 ```
 
 | `EnumConversion` | `OrderStatus.Paid` is saved as | Ignores case when reading |

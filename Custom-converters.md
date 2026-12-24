@@ -27,6 +27,8 @@ public class MyConverters : AttributeValueConverters
 public partial record Link([property: DynamoDBHashKey] string Id, Uri Target);
 ```
 
+- Inherit from `AttributeValueConverters` to keep the default converters. Otherwise `string`, `int` and other basic types give a build error.
+- The same converter instance is used for every value, so it must be thread-safe.
 - Returning `null` from `Read` throws, also for nullable members.
 - `Read` is not called for missing values, or for `NULL` when the member is nullable. Nullable members are then `null`, and others throw.
 - A converter can inherit its interface from a base class.
@@ -103,13 +105,22 @@ public class ShapeConverter : IReferenceTypeConverter<Shape>
     private static AttributeValue WithType(string type, Dictionary<string, AttributeValue> members) =>
         new() { M = new(members) { ["$type"] = new() { S = type } } };
 }
+
+public class ShapeConverters : AttributeValueConverters
+{
+    public ShapeConverter ShapeConverter { get; } = new();
+}
+
+[DynamoDbMarshallerOptions(Converters = typeof(ShapeConverters))]
+[DynamoDBMarshaller]
+public partial record Drawing([property: DynamoDBHashKey] string Id, Shape Shape);
 ```
 
 </details>
 
 ## Converters with dependencies
 
-If only you can create the class with converters, because it takes constructor parameters, is abstract, has a private constructor or has a `required` member, the marshaller becomes a method. Call it once and keep the result:
+If your class with converters has constructor parameters, the marshaller becomes a method that you pass an instance to. The same happens when the class is abstract, or has a private constructor or a `required` member. Call the method once and keep the result:
 
 ```csharp
 var marshaller = Link.LinkMarshaller(new Link.MarshallerOptions(new MyConverters(dependency)));

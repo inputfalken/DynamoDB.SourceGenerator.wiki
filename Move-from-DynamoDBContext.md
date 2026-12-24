@@ -10,6 +10,19 @@ flowchart LR
     end
 ```
 
+## Your types
+
+[Install the packages](https://github.com/inputfalken/DynamoDB.SourceGenerator#installation), then add `[DynamoDBMarshaller]` and `partial` to each [type](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Type-mapping#your-own-types) that you save as an item:
+
+```csharp
+[DynamoDBMarshaller]
+public partial class Person
+{
+    [DynamoDBHashKey]
+    public required string Id { get; set; }
+}
+```
+
 ## Requests
 
 | `DynamoDBContext` | This library |
@@ -17,6 +30,7 @@ flowchart LR
 | `SaveAsync` | `Marshall`, then `client.PutItemAsync` |
 | `LoadAsync` | [`PrimaryKeyMarshaller`](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Keys), `client.GetItemAsync`, then `Unmarshall` if `response.IsItemSet` |
 | `QueryAsync` | [`ToAttributeExpression`](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions), `client.QueryAsync` for [each page](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#read-all-pages), then `Unmarshall` |
+| `DeleteAsync` | `PrimaryKeyMarshaller`, then `client.DeleteItemAsync` |
 | Table name from `[DynamoDBTable]` | Table name in each request |
 
 > [!WARNING]
@@ -44,6 +58,7 @@ Attributes for keys, indexes, names and ignored members work the same. These don
 | `bool` | `N` | `BOOL` | Throws |
 | `byte[]` | `B` | `L` | Throws |
 | Lists and arrays of strings, numbers, `bool`, `Guid` or dates | `SS`, `NS` | `L` | Throws |
+| Nullable enums, such as `OrderStatus?` | `M` with the number in `value__` | `N` | Throws |
 | `DateTime` | UTC, 3 decimals | Own offset, 7 decimals | Works, but **keys no longer match** |
 | Empty strings, sets and the lists above | Left out | Saved, but empty sets throw | Throws, unless the member is nullable |
 
@@ -103,6 +118,8 @@ public class ExistingDataConverters : AttributeValueConverters
 }
 
 [DynamoDbMarshallerOptions(Converters = typeof(ExistingDataConverters))]
+[DynamoDBMarshaller]
+public partial record Account([property: DynamoDBHashKey] string Id, bool Active, DateTime Created, List<string> Tags);
 ```
 
 </details>

@@ -124,7 +124,7 @@ The text is a normal [DynamoDB expression](https://docs.aws.amazon.com/amazondyn
 
 ## `null`
 
-`Marshall` leaves out members that are `null`, but `SET` with `null` saves `NULL`. To remove the attribute instead, check your own variable, because `arg` only has placeholders:
+`Marshall` leaves out members that are `null`, but `SET` with `null` saves `NULL`. To remove the attribute instead, check the value you pass in, here `note`. `arg.Note` is never `null`, because it is a placeholder such as `:p1`:
 
 ```csharp
 (db, arg) => note is null
