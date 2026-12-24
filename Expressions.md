@@ -79,8 +79,9 @@ var orders = response.Items.Select(Order.OrderMarshaller.Unmarshall);
 | `SET {db.Note} = {arg}` with `ArgumentType = typeof(string)` | `SET #Note = :p1` |
 | `SET {db.Note} = {arg.Note}` with `null` | Saves `NULL`. The member must be nullable |
 | `{arg.Address.City}` when `Address` is `null` | Throws. Check your own object for `null` first, not `arg`, or make `Address` nullable and update all of it |
-| `REMOVE {db.Note}` | Removes the attribute |
+| `{db.Note} = {arg.Note}` with `null` in a condition | Matches a saved `NULL`, but not a missing attribute, which is how `null` members are saved. Use `attribute_not_exists` |
+| `REMOVE {db.Note}` | Removes the attribute. Needed for keys of an index, which can't be `NULL` |
 | `attribute_not_exists({db.Note})` | Checks that the attribute is missing |
 
 > [!WARNING]
-> When no expression uses a value, leave out `ExpressionAttributeValues`, because DynamoDB rejects an empty one.
+> When no expression uses a value, leave out `ExpressionAttributeValues`, because DynamoDB rejects an empty one. The same goes for `ExpressionAttributeNames` when no expression uses a name.

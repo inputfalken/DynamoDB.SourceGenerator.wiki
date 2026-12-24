@@ -14,7 +14,10 @@
 Other .NET types, such as `Uri` and `Queue<T>`, and classes that inherit a .NET collection give a build error until you add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters).
 
 > [!TIP]
-> Use UTC for a `DateTime` in keys and queries. It is saved with its own offset, and DynamoDB compares dates as text.
+> Use UTC for a `DateTime` in keys and queries. It is saved with its own offset, and DynamoDB compares dates as text. For the same reason, `DateTimeOffset` with different offsets and `TimeSpan` don't sort correctly.
+
+> [!WARNING]
+> `NaN`, infinity and `double` values outside [the range of DynamoDB](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html#limits-data-types-numbers) throw when they are saved. So does a `char` that is only half of a character, such as an emoji. Use a `string` for those.
 
 ## Missing values
 
@@ -47,10 +50,10 @@ Every public property and field is saved, also computed ones, except those with 
 
 | Type | Created with |
 |---|---|
-| Record | Its primary constructor |
+| Record | Its primary constructor. Members that it does not store are set afterwards |
 | Record from another project | An object initializer if that is enough, otherwise its primary constructor, unless a read-only property needs another one. That constructor must assign its parameters unchanged, because the build can't check it |
 | Other types | An object initializer |
-| Any type in the same project with `[DynamoDBMarshallerConstructor]` | That constructor |
+| Any type in the same project with `[DynamoDBMarshallerConstructor]` | That constructor. Use `[method: DynamoDBMarshallerConstructor]` for the primary constructor of a record |
 
 ```csharp
 [DynamoDBMarshaller]

@@ -39,5 +39,20 @@ These throw:
 | `PartitionKey(1)` | The key is a `string` |
 | `Keys("1", "x")` | The table has no range key |
 | `IndexKeyMarshaller("Unknown").PartitionKey("c1")` | No index has that name |
+| `IndexKeyMarshaller("ByRegion").PartitionKey("eu")` when that part of the key has [several attributes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html#GSI.MultiAttributeKeys) | One value is not enough. Use a [query](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#query-an-index) |
+
+## What can be a key
+
+A key is stored as a [string, number or binary](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_KeySchemaElement.html), so `bool`, collections and your own types can't be keys without a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters). That includes `byte[]`, which is saved as a list. Use `MemoryStream` for binary keys.
+
+The build reports keys that no table can have:
+
+- Several partition keys or several sort keys for the table.
+- The same member as both keys of the table or of an index.
+- More than [four partition keys or four sort keys](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html#GSI.MultiAttributeKeys) in an index.
+- Several sort keys in the same local secondary index, or a local and a global index with the same name.
+- Index names that are missing or [not valid](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html#limits-naming-rules-tables-secondary-indexes).
+
+The build does not report a [local secondary index](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/LSI.html) on a type without a sort key, because the type can be a part of the item. The table must have one.
 
 [Complete sample](https://github.com/inputfalken/DynamoDB.SourceGenerator/tree/main/samples/KeyConversion)

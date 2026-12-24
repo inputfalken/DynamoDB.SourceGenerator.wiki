@@ -30,6 +30,8 @@ public partial record Link([property: DynamoDBHashKey] string Id, Uri Target);
 - Returning `null` from `Read` throws, also for nullable members.
 - `Read` is not called for missing values, or for `NULL` when the member is nullable. Nullable members are then `null`, and others throw.
 - A converter can inherit its interface from a base class.
+- A converter class handles one type. Use one class for each type.
+- The property or field with the converter must be an instance member that can be read.
 
 ## Replace a default
 
@@ -52,11 +54,14 @@ public class EpochConverters : AttributeValueConverters
 }
 ```
 
+> [!NOTE]
+> Sets of strings and numbers don't use replaced converters. To change how they are saved, add a converter for the whole set, such as `IReferenceTypeConverter<HashSet<double>>`.
+
 To change only one member, give it a type of its own, such as `public readonly record struct Epoch(DateTime Value);`, and add an `IValueTypeConverter<Epoch>`.
 
 ## Converters with dependencies
 
-If the class with converters takes constructor parameters, the marshaller becomes a method. Call it once and keep the result:
+If only you can create the class with converters, because it takes constructor parameters, is abstract, has a private constructor or has a `required` member, the marshaller becomes a method. Call it once and keep the result:
 
 ```csharp
 var marshaller = Link.LinkMarshaller(new Link.MarshallerOptions(new MyConverters(dependency)));

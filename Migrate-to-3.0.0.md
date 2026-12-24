@@ -7,15 +7,9 @@ A clean build is not enough, because some changes only show in your items:
 | `SET {db.Home}` where `Home` is your own type | Saved under another name | [3](#3-check-saved-items) |
 | `DateTime` in UTC | Saved text changes, which matters in keys | [4](#utc-dates-stay-utc) |
 | Enums based on `long`, `ulong` or `uint` | Large values are saved as another number | [4](#enum-numbers-are-no-longer-cut) |
+| `SortedSet<string>` | Sorted in another way | [4](#sorted-sets-of-strings-no-longer-depend-on-the-culture) |
+| An interface that inherits another, as `ArgumentType` or in it | More members are included | [4](#inherited-interface-members-are-included) |
 | Items with values of another type than the member | Throws instead of reading `null` or an empty collection | [4](#values-that-cant-be-read-throw) |
-
-```mermaid
-flowchart TD
-    build["1-2. Update and build"] --> items{"3. Saved items affected?"}
-    items -->|No| behavior["4. Check changed behavior"]
-    items -->|Yes| fix["Keep the old format<br>or correct the items"] --> behavior
-    behavior --> deploy["5. Deploy, readers first"]
-```
 
 ## 1. Update the project
 
@@ -35,22 +29,44 @@ flowchart TD
 
 ## 2. Fix build errors
 
-### Renamed enum option, and public types only
+### Renamed enum option
 
 > 'EnumConversion' does not contain a definition for 'Integer'
-
-> Only public types that are neither nested nor generic are supported
 
 ```csharp
 // Before
 [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Integer)]
 [DynamoDBMarshaller]
-internal partial record Order(string Id, DayOfWeek Day);
+public partial record Order(string Id, DayOfWeek Day);
 
 // After
 [DynamoDbMarshallerOptions(EnumConversion = EnumConversion.Number)]
 [DynamoDBMarshaller]
 public partial record Order(string Id, DayOfWeek Day);
+```
+
+### Keys must match what a table can have
+
+> 'Active' can not be a key, because 'bool' is not stored as a string, number or binary value. [...]
+
+> A table can only have one partition key, but several members have its attribute: Id, Email
+
+> The index name 'By customer' is not valid, [...]
+
+DynamoDB does not allow these, so correct the attributes to match your table. See [Keys](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Keys#what-can-be-a-key).
+
+```csharp
+// Before
+[DynamoDBHashKey]
+public string Id { get; set; }
+[DynamoDBHashKey]
+public string Email { get; set; }
+
+// After
+[DynamoDBHashKey]
+public string Id { get; set; }
+[DynamoDBGlobalSecondaryIndexHashKey("ByEmail")]
+public string Email { get; set; }
 ```
 
 ### Settings and types that did nothing are errors
@@ -125,8 +141,43 @@ public Account(int count = 1) => Count = count;
 public int Count { get; }
 ```
 
+Parameters that are passed on with `this(...)` or `base(...)` give the same error. Mark a constructor that assigns the member directly.
+
 > [!WARNING]
-> The build doesn't report parameters that are passed on with `this(...)` or `base(...)`. Mark a constructor that assigns the member directly.
+> For a type from another assembly, the build only reports this when the parameter has the name of the member and the type has no constructor without parameters. Otherwise its read-only members get their default value.
+>
+> It also doesn't report a second constructor of a record that only validates a parameter with a method, without storing it. The member then keeps its default value. Store the value in the constructor.
+
+The same error is given for a read-only member of a record when the parameter with its name is not stored, because 2.x lost the value.
+
+```csharp
+// Before
+public partial record Order(string Id, int Count)
+{
+    public int Count { get; }
+}
+
+// After
+public partial record Order(string Id, int Count)
+{
+    public int Count { get; } = Count;
+}
+```
+
+### A converter class handles one type
+
+> The converter 'MyConverter' handles several types, use one converter for each
+
+2.x only used the first type. Split the class:
+
+```csharp
+// Before
+public class MyConverter : IReferenceTypeConverter<Uri>, IReferenceTypeConverter<Version> { /* ... */ }
+
+// After
+public class UriConverter : IReferenceTypeConverter<Uri> { /* ... */ }
+public class VersionConverter : IReferenceTypeConverter<Version> { /* ... */ }
+```
 
 ### A list as `ArgumentType` is one value
 
@@ -291,6 +342,8 @@ public class PhoneConverter : IReferenceTypeConverter<string>
 
 | Also affected | 2.x | 3.0.0 |
 |---|---|---|
+| Number that is too large for `float` | Infinity | Throws. Use `double` or `decimal` |
+| Unreadable element of an `IEnumerable<T>` | Throws when enumerated | Throws from `Unmarshall` |
 | Text with several characters for `char` | The first character | Throws. Use `string` |
 | Value that a converter for a class reads as `null`, for a nullable member | `null` | Throws. Return a value, or save `NULL` instead |
 
@@ -318,6 +371,22 @@ This only affects you if you set `AWSConfigs.InitializeCollections = true`. It i
 | `NULL`, for other members | Empty | Throws. Make the member nullable |
 | Another type, such as text for a list | Empty | Throws. Correct the items, or add a [custom converter](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Custom-converters) |
 
+### Sorted sets of strings no longer depend on the culture
+
+2.x lost strings that are equal in the current culture, such as the two ways of writing `é`. The order is now `A B a b` instead of `a A b B`. Sort the values when you show them.
+
+### Inherited interface members are included
+
+2.x left out members that an interface inherits. Ignore those that should not be saved. If several have the same name, declare the one to use in the interface itself.
+
+### Values that DynamoDB can't store throw
+
+| Value | 2.x | 3.0.0 |
+|---|---|---|
+| `NaN`, infinity or a `double` that is too large or too small | DynamoDB rejects the request | Throws with the name of the member |
+| `char` that is half of a character, such as an emoji | Saved as `\uFFFD` | Throws. Use `string` |
+| Index key with several attributes for one part | Only the first is used | Throws. Use a [query](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Expressions#query-an-index) |
+
 ### Empty sets throw
 
 DynamoDB doesn't allow empty sets, or sets with `null`, and rejected them in 2.x too. Use `null` instead of an empty set.
@@ -343,6 +412,8 @@ DynamoDB rejected this in 2.x. Use `REMOVE` to remove the attribute.
 // After: removes the attribute
 (db, arg) => $"REMOVE {db.Email}"
 ```
+
+A condition such as `{db.Email} = {arg.Email}` with `null` doesn't match a missing attribute. Use `attribute_not_exists({db.Email})`.
 
 `SET {db.Home.City} = {arg.Home.City}` now throws when a nullable `Home` is `null`. DynamoDB rejected it in 2.x. Check `Home` for `null` first, or update all of it.
 
