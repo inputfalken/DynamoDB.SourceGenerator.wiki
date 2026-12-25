@@ -12,7 +12,7 @@ flowchart LR
 
 ## Your types
 
-[Install the packages](https://github.com/inputfalken/DynamoDB.SourceGenerator#installation), then add `[DynamoDBMarshaller]` and `partial` to each [type](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Type-mapping#your-own-types) that you save as an item:
+[Install the package](https://github.com/inputfalken/DynamoDB.SourceGenerator#installation), then add `[DynamoDBMarshaller]` and `partial` to each [type](https://github.com/inputfalken/DynamoDB.SourceGenerator/wiki/Type-mapping#your-own-types) that you save as an item:
 
 ```csharp
 [DynamoDBMarshaller]
